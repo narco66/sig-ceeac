@@ -134,7 +134,10 @@ class DocumentTest extends TestCase
     public function test_owner_can_delete_draft_document(): void
     {
         $user = $this->actingAsContributor();
-        $doc  = Document::factory()->create(['uploaded_by' => $user->id]);
+        $doc  = Document::factory()->create([
+            'uploaded_by' => $user->id,
+            'status'      => 'draft',
+        ]);
 
         $this->delete(route('documents.destroy', $doc))
             ->assertRedirect(route('documents.index'));

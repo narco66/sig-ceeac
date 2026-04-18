@@ -70,9 +70,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('/tokens',    [TokenController::class, 'index'])->name('tokens.index');
         Route::delete('/tokens', [TokenController::class, 'destroy'])->name('tokens.destroy');
 
-        // Datasets (auth requise pour filtres avancés)
-        Route::get('/datasets',          [DatasetController::class, 'index'])->name('datasets.index');
-        Route::get('/datasets/{dataset}', [DatasetController::class, 'show'])->name('datasets.show');
+        // Couches SIG (écriture)
+        Route::post('/layers',           [LayerController::class, 'store'])->name('layers.store');
+        Route::put('/layers/{layer}',    [LayerController::class, 'update'])->name('layers.update');
+        Route::patch('/layers/{layer}',  [LayerController::class, 'update'])->name('layers.patch');
+        Route::delete('/layers/{layer}', [LayerController::class, 'destroy'])->name('layers.destroy');
+
+        // Datasets (CRUD complet)
+        Route::get('/datasets',              [DatasetController::class, 'index'])->name('datasets.index');
+        Route::get('/datasets/{dataset}',    [DatasetController::class, 'show'])->name('datasets.show');
+        Route::post('/datasets',             [DatasetController::class, 'store'])->name('datasets.store');
+        Route::put('/datasets/{dataset}',    [DatasetController::class, 'update'])->name('datasets.update');
+        Route::patch('/datasets/{dataset}',  [DatasetController::class, 'update'])->name('datasets.patch');
+        Route::delete('/datasets/{dataset}', [DatasetController::class, 'destroy'])->name('datasets.destroy');
 
         // Unités administratives
         Route::get('/admin-units',               [AdminUnitController::class, 'index'])->name('admin-units.index');

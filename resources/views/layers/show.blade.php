@@ -26,6 +26,14 @@
             <p class="sig-page-subtitle" style="font-family:monospace;">{{ $layer->code }}</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
+            @if($layer->is_downloadable && $layer->hasFile())
+            <a href="{{ route('layers.download', $layer) }}" class="btn btn-outline-success">
+                <i class="bi bi-download"></i> Télécharger
+                @if($layer->file_size_human)
+                    <span class="badge bg-success ms-1">{{ $layer->file_size_human }}</span>
+                @endif
+            </a>
+            @endif
             @can('update', $layer)
             <a href="{{ route('layers.edit', $layer) }}" class="btn-ceeac-outline">
                 <i class="bi bi-pencil"></i> Modifier
@@ -164,6 +172,50 @@
             </div>
             @endif
 
+            {{-- Aperçu cartographique WMS ── --}}
+            @if($layer->on_geoserver && $layer->geoserver_layer && $layer->wms_url)
+            <div class="sig-card mb-4">
+                <div class="sig-card-header d-flex justify-content-between align-items-center">
+                    <h6 class="sig-card-title"><i class="bi bi-map me-2 text-ceeac"></i>Aperçu cartographique</h6>
+                    <a href="{{ route('cartes.show') }}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-arrows-fullscreen me-1"></i>Carte complète
+                    </a>
+                </div>
+                <div class="sig-card-body p-0">
+                    <div id="layer-preview-map" style="height:280px;width:100%;border-radius:0 0 8px 8px;"></div>
+                </div>
+            </div>
+            @endif
+
+            {{-- Fichier géospatial ── --}}
+            @if($layer->file_path)
+            <div class="sig-card mb-4">
+                <div class="sig-card-header">
+                    <h6 class="sig-card-title"><i class="bi bi-file-earmark-zip me-2 text-ceeac"></i>Fichier de données</h6>
+                </div>
+                <div class="sig-card-body">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div>
+                            <div class="fw-semibold" style="font-size:13px;">{{ $layer->file_original_name ?? basename($layer->file_path) }}</div>
+                            <div class="text-muted" style="font-size:12px;">
+                                {{ $layer->file_mime_type ?? '—' }}
+                                @if($layer->file_size_human)
+                                    · {{ $layer->file_size_human }}
+                                @endif
+                            </div>
+                        </div>
+                        @if($layer->is_downloadable && $layer->hasFile())
+                        <a href="{{ route('layers.download', $layer) }}" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-download me-1"></i>Télécharger
+                        </a>
+                        @else
+                        <span class="badge bg-secondary">Non téléchargeable</span>
+                        @endif
+                    </div>
+                </div>
+            </div>
+            @endif
+
             {{-- Pays membres ── --}}
             @if($layer->countries->isNotEmpty())
             <div class="sig-card mb-4">
@@ -239,7 +291,7 @@
                         @csrf
                         <div class="mb-3">
                             <label class="form-label fw-semibold" style="font-size:13px;">Nouveau statut</label>
-                            <select name="status" class="form-select">
+                            <select name="transition" class="form-select">
                                 @foreach($transitions as $st)
                                 <option value="{{ $st->value }}">{{ $st->label() }}</option>
                                 @endforeach
@@ -340,5 +392,56 @@
 
         </div>
     </div>
+
+@if($layer->on_geoserver && $layer->geoserver_layer && $layer->wms_url)
+@push('scripts')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@v9.2.4/ol.css">
+<script src="https://cdn.jsdelivr.net/npm/ol@v9.2.4/dist/ol.js"></script>
+<script>
+(function() {
+    const wmsUrl    = @json($layer->wms_url);
+    const layerName = @json($layer->full_layer_name);
+    const bbox = {
+        minX: @json($layer->bbox_min_x ?? 8.0),
+        minY: @json($layer->bbox_min_y ?? -12.0),
+        maxX: @json($layer->bbox_max_x ?? 36.0),
+        maxY: @json($layer->bbox_max_y ?? 12.0),
+    };
+
+    const map = new ol.Map({
+        target: 'layer-preview-map',
+        layers: [
+            new ol.layer.Tile({
+                source: new ol.source.OSM(),
+                opacity: 0.7,
+            }),
+            new ol.layer.Tile({
+                source: new ol.source.TileWMS({
+                    url: wmsUrl,
+                    params: { 'LAYERS': layerName, 'TILED': true, 'FORMAT': 'image/png', 'TRANSPARENT': true },
+                    serverType: 'geoserver',
+                }),
+                opacity: 0.85,
+            }),
+        ],
+        view: new ol.View({
+            projection: 'EPSG:4326',
+            center: [(bbox.minX + bbox.maxX) / 2, (bbox.minY + bbox.maxY) / 2],
+            zoom: 4,
+        }),
+        controls: ol.control.defaults.defaults({ zoom: true, rotate: false, attribution: false }),
+    });
+
+    // Zoom sur l'étendue de la couche si bbox définie
+    if (bbox.minX && bbox.maxX) {
+        map.getView().fit([bbox.minX, bbox.minY, bbox.maxX, bbox.maxY], {
+            padding: [20, 20, 20, 20],
+            maxZoom: 10,
+        });
+    }
+})();
+</script>
+@endpush
+@endif
 
 </x-app-layout>

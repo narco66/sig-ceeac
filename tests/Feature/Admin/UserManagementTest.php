@@ -54,6 +54,28 @@ class UserManagementTest extends TestCase
 
         $user = User::where('email', 'jean.dupont@sig-ceeac.org')->first();
         $this->assertTrue($user->hasRole('contributor'));
+        $response->assertSessionMissing('generated_password');
+    }
+
+    public function test_admin_can_create_user_with_generated_password(): void
+    {
+        $this->actingAsAdmin();
+
+        $response = $this->post(route('admin.users.store'), [
+            'name'      => 'Marie Test',
+            'email'     => 'marie.test@sig-ceeac.org',
+            'role'      => 'reader',
+            'is_active' => true,
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('generated_password', fn ($password) => is_string($password) && strlen($password) >= 8);
+
+        $user = User::where('email', 'marie.test@sig-ceeac.org')->first();
+
+        $this->assertNotNull($user);
+        $this->assertTrue($user->hasRole('reader'));
+        $this->assertNotEmpty($user->password);
     }
 
     public function test_admin_can_toggle_user_active_status(): void
@@ -87,7 +109,7 @@ class UserManagementTest extends TestCase
         $user->assignRole('reader');
 
         $this->put(route('admin.users.update', $user), [
-            'name'      => 'Nom modifié',
+            'name'      => 'Nom modifie',
             'email'     => $user->email,
             'role'      => 'contributor',
             'is_active' => true,
@@ -95,7 +117,7 @@ class UserManagementTest extends TestCase
 
         $this->assertDatabaseHas('users', [
             'id'   => $user->id,
-            'name' => 'Nom modifié',
+            'name' => 'Nom modifie',
         ]);
         $this->assertTrue($user->fresh()->hasRole('contributor'));
     }

@@ -13,15 +13,14 @@ class UserRequest extends FormRequest
 
     public function rules(): array
     {
-        $userId    = $this->route('user')?->id ?? 'NULL';
-        $isCreate  = $this->isMethod('POST');
+        $userId = $this->route('user')?->id ?? 'NULL';
 
         return [
             'name'                => 'required|string|max:255',
             'first_name'          => 'nullable|string|max:100',
             'last_name'           => 'nullable|string|max:100',
             'email'               => "required|email|max:191|unique:users,email,{$userId}",
-            'password'            => $isCreate ? 'required|string|min:8|confirmed' : 'nullable|string|min:8|confirmed',
+            'password'            => 'nullable|string|min:8|confirmed',
             'phone'               => 'nullable|string|max:30',
             'job_title'           => 'nullable|string|max:150',
             'organisation_id'     => 'nullable|exists:organisations,id',

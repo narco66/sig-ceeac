@@ -80,8 +80,14 @@
                 <i class="bi bi-table me-2 text-ceeac"></i>
                 {{ $layers->total() }} couche{{ $layers->total() > 1 ? 's' : '' }}
             </h6>
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 align-items-center">
                 <span class="text-muted" style="font-size:12px;">Page {{ $layers->currentPage() }} / {{ $layers->lastPage() }}</span>
+                @can('viewAny', App\Models\SigLayer::class)
+                <a href="{{ route('layers.export', request()->only(['status','category_id','geometry_type','search'])) }}"
+                   class="btn btn-sm btn-outline-success ms-2" title="Exporter en Excel">
+                    <i class="bi bi-file-earmark-excel me-1"></i>Excel
+                </a>
+                @endcan
             </div>
         </div>
 
@@ -105,6 +111,7 @@
                         <th>Catégorie</th>
                         <th>Type</th>
                         <th>Statut</th>
+                        <th>Accès</th>
                         <th>Propriétaire</th>
                         <th>Mise à jour</th>
                         <th class="pe-4 text-end">Actions</th>
@@ -133,6 +140,19 @@
                             <span class="badge bg-{{ $layer->statusColor() }}">
                                 <i class="bi {{ $layer->statusIcon() }} me-1"></i>{{ $layer->statusLabel() }}
                             </span>
+                        </td>
+                        <td>
+                            <div class="d-flex gap-1 flex-wrap">
+                                @if($layer->is_public)
+                                    <span class="badge bg-info" title="Publique"><i class="bi bi-globe"></i></span>
+                                @endif
+                                @if($layer->is_downloadable)
+                                    <span class="badge bg-success" title="Téléchargeable"><i class="bi bi-download"></i></span>
+                                @endif
+                                @if($layer->on_geoserver)
+                                    <span class="badge bg-primary" title="Publié GeoServer"><i class="bi bi-cloud-check"></i></span>
+                                @endif
+                            </div>
                         </td>
                         <td>
                             <span class="text-muted">{{ $layer->owner?->name ?? '—' }}</span>

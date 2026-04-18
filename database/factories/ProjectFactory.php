@@ -2,6 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\Organisation;
+use App\Models\ThematicDomain;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -16,17 +18,25 @@ class ProjectFactory extends Factory
 
     public function definition(): array
     {
+        $status = fake()->randomElement(['draft', 'active', 'on_hold', 'completed']);
+
         return [
             'lead_user_id'    => User::factory(),
+            'organisation_id' => Organisation::query()->value('id'),
+            'domain_id'       => ThematicDomain::query()->value('id'),
             'code'            => 'PRJ-' . strtoupper(Str::random(6)),
-            'title'           => fake()->words(4, true),
-            'description'     => fake()->sentence(),
-            'status'          => 'draft',
+            'title'           => fake()->sentence(5),
+            'description'     => fake()->paragraph(),
+            'objectives'      => fake()->paragraph(),
+            'status'          => $status,
             'priority'        => 'medium',
-            'is_public'       => false,
-            'progress_percent' => 0,
+            'budget'          => fake()->randomFloat(2, 50000, 25000000),
             'currency_code'   => 'USD',
-            'start_date'      => now()->toDateString(),
+            'is_public'       => $status !== 'draft',
+            'progress_percent' => $status === 'completed' ? 100 : fake()->numberBetween(0, 90),
+            'start_date'      => now()->subMonths(fake()->numberBetween(1, 24))->toDateString(),
+            'end_date'        => now()->addMonths(fake()->numberBetween(2, 24))->toDateString(),
+            'metadata'        => ['donor' => fake()->company()],
         ];
     }
 

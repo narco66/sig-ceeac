@@ -19,7 +19,7 @@
         </a>
     </div>
 
-    <form method="POST" action="{{ route('datasets.update', $dataset) }}">
+    <form method="POST" action="{{ route('datasets.update', $dataset) }}" enctype="multipart/form-data">
         @csrf @method('PUT')
         @include('datasets._form', ['dataset' => $dataset])
     </form>

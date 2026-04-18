@@ -18,7 +18,7 @@
         </a>
     </div>
 
-    <form method="POST" action="{{ route('datasets.store') }}">
+    <form method="POST" action="{{ route('datasets.store') }}" enctype="multipart/form-data">
         @csrf
         @include('datasets._form', ['dataset' => null])
     </form>

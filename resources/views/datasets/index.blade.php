@@ -12,11 +12,18 @@
             </h1>
             <p class="sig-page-subtitle">Catalogue des données géospatiales de la CEEAC</p>
         </div>
-        @can('create', App\Models\Dataset::class)
-        <a href="{{ route('datasets.create') }}" class="btn-ceeac">
-            <i class="bi bi-plus-circle"></i> Importer un jeu de données
-        </a>
-        @endcan
+        <div class="d-flex gap-2">
+            @can('viewAny', App\Models\Dataset::class)
+            <a href="{{ route('datasets.export', request()->query()) }}" class="btn-ceeac-outline">
+                <i class="bi bi-file-earmark-excel"></i> Exporter
+            </a>
+            @endcan
+            @can('create', App\Models\Dataset::class)
+            <a href="{{ route('datasets.create') }}" class="btn-ceeac">
+                <i class="bi bi-plus-circle"></i> Importer un jeu de données
+            </a>
+            @endcan
+        </div>
     </div>
 
     {{-- Filtres --}}
@@ -57,6 +64,15 @@
                         <option value="">Tous</option>
                         @foreach($accessTypes as $val => $info)
                             <option value="{{ $val }}" @selected(request('access_type') === $val)>{{ $info['label'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label fw-semibold" style="font-size:12px;">Catégorie</label>
+                    <select name="category_id" class="form-select">
+                        <option value="">Toutes</option>
+                        @foreach($categories as $cat)
+                            <option value="{{ $cat->id }}" @selected(request('category_id') == $cat->id)>{{ $cat->name }}</option>
                         @endforeach
                     </select>
                 </div>

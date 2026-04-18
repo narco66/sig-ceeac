@@ -28,14 +28,19 @@ return [
     // IMPORTANT : GEOSERVER_PASSWORD est obligatoire en production (.env).
     // Ne pas définir de valeur par défaut pour éviter les accès avec le mot de
     // passe d'usine GeoServer ('geoserver') en cas de variable manquante.
+    //
+    // public_url : URL publique exposée aux navigateurs (peut différer de url
+    // si GeoServer est derrière un reverse-proxy ou sur un port non-standard).
+    // Si non défini, public_url prend la valeur de url.
     'geoserver' => [
-        'url'        => env('GEOSERVER_URL', 'http://localhost:8090/geoserver'),
-        'user'       => env('GEOSERVER_USER', 'admin'),
+        'url'        => env('GEOSERVER_URL',        'http://localhost:8080/geoserver'),
+        'public_url' => env('GEOSERVER_PUBLIC_URL', env('GEOSERVER_URL', 'http://localhost:8080/geoserver')),
+        'user'       => env('GEOSERVER_USER',       'admin'),
         'password'   => env('GEOSERVER_PASSWORD'),
-        'workspace'  => env('GEOSERVER_WORKSPACE', 'sig_ceeac'),
-        'datastore'  => env('GEOSERVER_DATASTORE', 'sig_ceeac_ds'),
-        'timeout'    => (int) env('GEOSERVER_TIMEOUT', 30),
-        'verify_ssl' => env('GEOSERVER_VERIFY_SSL', true),
+        'workspace'  => env('GEOSERVER_WORKSPACE',  'ceeac'),
+        'datastore'  => env('GEOSERVER_DATASTORE',  'sig_ceeac_ds'),
+        'timeout'    => (int) env('GEOSERVER_TIMEOUT',    30),
+        'verify_ssl' => env('GEOSERVER_VERIFY_SSL', false),
     ],
 
     // ── Upload limits ────────────────────────────────────────────────────────
@@ -98,6 +103,12 @@ return [
         'layers_ttl'       => 3600,    // 1h
         'permissions_ttl'  => 3600,
         'dashboard_kpi_ttl'=> 300,     // 5 min
+    ],
+
+    // ── Notifications ─────────────────────────────────────────────────────────
+    'notifications' => [
+        // Activer l'envoi d'e-mails lors des transitions de workflow
+        'mail_enabled' => env('NOTIFICATIONS_MAIL_ENABLED', true),
     ],
 
 ];

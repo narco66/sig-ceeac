@@ -68,17 +68,21 @@
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">
                             Mot de passe {{ $user ? '' : '*' }}
-                            @if($user)<span class="text-muted" style="font-size:11px;">(laisser vide = inchangé)</span>@endif
+                            @if($user)
+                            <span class="text-muted" style="font-size:11px;">(laisser vide = inchangé)</span>
+                            @else
+                            <span class="text-muted" style="font-size:11px;">(laisser vide = généré automatiquement)</span>
+                            @endif
                         </label>
                         <input type="password" name="password"
                                class="form-control @error('password') is-invalid @enderror"
-                               placeholder="{{ $user ? '••••••••' : 'Minimum 8 caractères' }}">
+                               placeholder="{{ $user ? '••••••••' : 'Minimum 8 caractères ou laisser vide' }}">
                         @error('password')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Confirmer le mot de passe</label>
                         <input type="password" name="password_confirmation" class="form-control"
-                               placeholder="{{ $user ? '••••••••' : 'Répéter le mot de passe' }}">
+                               placeholder="{{ $user ? '••••••••' : 'Répéter le mot de passe si saisi' }}">
                     </div>
                 </div>
             </div>

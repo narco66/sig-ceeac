@@ -33,6 +33,14 @@
             <p class="sig-page-subtitle" style="font-family:monospace;">{{ $dataset->code }} — v{{ $dataset->version }}</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
+            @if($dataset->hasFile())
+            <a href="{{ route('datasets.download', $dataset) }}" class="btn-ceeac">
+                <i class="bi bi-download"></i> Télécharger
+                @if($dataset->file_size_human)
+                <span class="badge bg-white text-dark ms-1" style="font-size:10px;">{{ $dataset->file_size_human }}</span>
+                @endif
+            </a>
+            @endif
             @can('update', $dataset)
             <a href="{{ route('datasets.edit', $dataset) }}" class="btn-ceeac-outline">
                 <i class="bi bi-pencil"></i> Modifier
@@ -60,6 +68,45 @@
                 </div>
                 <div class="sig-card-body">
                     <p class="mb-0" style="font-size:14px;line-height:1.7;">{{ $dataset->description }}</p>
+                </div>
+            </div>
+            @endif
+
+            {{-- Mots-clés --}}
+            @if($dataset->keywords)
+            <div class="sig-card mb-4">
+                <div class="sig-card-header">
+                    <h6 class="sig-card-title"><i class="bi bi-tags me-2 text-ceeac"></i>Mots-clés</h6>
+                </div>
+                <div class="sig-card-body">
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach($dataset->keywords as $kw)
+                        <span class="badge bg-light text-dark border px-3 py-2" style="font-size:12px;">{{ $kw }}</span>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+            @endif
+
+            {{-- Généalogie & Qualité --}}
+            @if($dataset->lineage || $dataset->data_quality)
+            <div class="sig-card mb-4">
+                <div class="sig-card-header">
+                    <h6 class="sig-card-title"><i class="bi bi-journal-text me-2 text-ceeac"></i>Qualité & Provenance</h6>
+                </div>
+                <div class="sig-card-body d-flex flex-column gap-3">
+                    @if($dataset->lineage)
+                    <div>
+                        <div class="fw-semibold mb-1" style="font-size:13px;">Généalogie / Provenance</div>
+                        <p class="mb-0 text-muted" style="font-size:13px;line-height:1.7;">{{ $dataset->lineage }}</p>
+                    </div>
+                    @endif
+                    @if($dataset->data_quality)
+                    <div>
+                        <div class="fw-semibold mb-1" style="font-size:13px;">Qualité des données</div>
+                        <p class="mb-0 text-muted" style="font-size:13px;line-height:1.7;">{{ $dataset->data_quality }}</p>
+                    </div>
+                    @endif
                 </div>
             </div>
             @endif
@@ -125,6 +172,27 @@
                             <th class="ps-4 text-muted fw-normal">Propriétaire</th>
                             <td>{{ $dataset->owner?->name ?? '—' }}</td>
                         </tr>
+                        @if($dataset->publication_date)
+                        <tr>
+                            <th class="ps-4 text-muted fw-normal">Date de publication</th>
+                            <td>{{ $dataset->publication_date->format('d/m/Y') }}</td>
+                        </tr>
+                        @endif
+                        @if($dataset->feature_count)
+                        <tr>
+                            <th class="ps-4 text-muted fw-normal">Nb. d'entités</th>
+                            <td>{{ number_format($dataset->feature_count, 0, ',', ' ') }}</td>
+                        </tr>
+                        @endif
+                        @if($dataset->bbox_min_x !== null)
+                        <tr>
+                            <th class="ps-4 text-muted fw-normal">Étendue spatiale</th>
+                            <td style="font-family:monospace;font-size:12px;">
+                                [{{ $dataset->bbox_min_x }}, {{ $dataset->bbox_min_y }}] →
+                                [{{ $dataset->bbox_max_x }}, {{ $dataset->bbox_max_y }}]
+                            </td>
+                        </tr>
+                        @endif
                         <tr>
                             <th class="ps-4 text-muted fw-normal">Téléchargements</th>
                             <td>{{ number_format($dataset->download_count, 0, ',', ' ') }}</td>
@@ -232,7 +300,7 @@
                         @csrf
                         <div class="mb-3">
                             <label class="form-label fw-semibold" style="font-size:13px;">Nouveau statut</label>
-                            <select name="status" class="form-select">
+                            <select name="transition" class="form-select">
                                 @foreach($transitions as $st)
                                 <option value="{{ $st->value }}">{{ $st->label() }}</option>
                                 @endforeach

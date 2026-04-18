@@ -19,7 +19,8 @@
         </a>
     </div>
 
-    <form method="POST" action="{{ route('layers.update', $layer) }}">
+    <form method="POST" action="{{ route('layers.update', $layer) }}"
+          enctype="multipart/form-data">
         @csrf @method('PUT')
 
         <div class="row g-4">
@@ -70,7 +71,7 @@
                     <div class="sig-card-body">
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold">Catégorie <span class="text-danger">*</span></label>
+                                <label class="form-label fw-semibold">Catégorie</label>
                                 <select name="category_id" class="form-select @error('category_id') is-invalid @enderror">
                                     <option value="">— Sélectionner —</option>
                                     @foreach($categories as $cat)
@@ -83,7 +84,7 @@
                                 @error('category_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold">Niveau de sensibilité <span class="text-danger">*</span></label>
+                                <label class="form-label fw-semibold">Niveau de sensibilité</label>
                                 <select name="sensitivity_level_id" class="form-select @error('sensitivity_level_id') is-invalid @enderror">
                                     <option value="">— Sélectionner —</option>
                                     @foreach($sensitivityLevels as $lvl)
@@ -118,7 +119,7 @@
                                 @error('source_type')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold">Système de référence <span class="text-danger">*</span></label>
+                                <label class="form-label fw-semibold">Système de référence</label>
                                 <select name="crs_id" class="form-select @error('crs_id') is-invalid @enderror">
                                     <option value="">— Sélectionner —</option>
                                     @foreach($crsList as $crs)
@@ -233,10 +234,85 @@
                                 <input type="date" name="last_update_date" class="form-control"
                                        value="{{ old('last_update_date', $layer->last_update_date?->format('Y-m-d')) }}">
                             </div>
-                            <div class="col-12">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Nombre d'entités</label>
+                                <input type="number" name="feature_count" class="form-control"
+                                       value="{{ old('feature_count', $layer->feature_count) }}" min="0">
+                            </div>
+                            <div class="col-md-6">
                                 <label class="form-label fw-semibold">URL source</label>
                                 <input type="url" name="source_url" class="form-control"
                                        value="{{ old('source_url', $layer->source_url) }}">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Emprise géographique (BBox) --}}
+                <div class="sig-card mb-4">
+                    <div class="sig-card-header">
+                        <h6 class="sig-card-title"><i class="bi bi-bounding-box me-2 text-ceeac"></i>Emprise géographique (BBox)</h6>
+                    </div>
+                    <div class="sig-card-body">
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <label class="form-label fw-semibold" style="font-size:12px;">Longitude min. (Ouest)</label>
+                                <input type="number" name="bbox_min_x" class="form-control @error('bbox_min_x') is-invalid @enderror"
+                                       step="0.0000001" min="-180" max="180"
+                                       value="{{ old('bbox_min_x', $layer->bbox_min_x) }}">
+                                @error('bbox_min_x')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold" style="font-size:12px;">Latitude min. (Sud)</label>
+                                <input type="number" name="bbox_min_y" class="form-control @error('bbox_min_y') is-invalid @enderror"
+                                       step="0.0000001" min="-90" max="90"
+                                       value="{{ old('bbox_min_y', $layer->bbox_min_y) }}">
+                                @error('bbox_min_y')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold" style="font-size:12px;">Longitude max. (Est)</label>
+                                <input type="number" name="bbox_max_x" class="form-control @error('bbox_max_x') is-invalid @enderror"
+                                       step="0.0000001" min="-180" max="180"
+                                       value="{{ old('bbox_max_x', $layer->bbox_max_x) }}">
+                                @error('bbox_max_x')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold" style="font-size:12px;">Latitude max. (Nord)</label>
+                                <input type="number" name="bbox_max_y" class="form-control @error('bbox_max_y') is-invalid @enderror"
+                                       step="0.0000001" min="-90" max="90"
+                                       value="{{ old('bbox_max_y', $layer->bbox_max_y) }}">
+                                @error('bbox_max_y')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Fichier géospatial --}}
+                <div class="sig-card mb-4">
+                    <div class="sig-card-header">
+                        <h6 class="sig-card-title"><i class="bi bi-file-earmark-zip me-2 text-ceeac"></i>Fichier de données</h6>
+                    </div>
+                    <div class="sig-card-body">
+                        @if($layer->file_path)
+                        <div class="alert alert-light border d-flex align-items-center gap-3 mb-3 py-2">
+                            <i class="bi bi-file-earmark-check text-success fs-4"></i>
+                            <div>
+                                <div class="fw-semibold" style="font-size:13px;">{{ $layer->file_original_name ?? basename($layer->file_path) }}</div>
+                                <div class="text-muted" style="font-size:11px;">
+                                    Taille actuelle : {{ $layer->file_size_human ?? '—' }}
+                                    · Remplacez le fichier ci-dessous pour le mettre à jour
+                                </div>
+                            </div>
+                        </div>
+                        @endif
+                        <div>
+                            <label class="form-label fw-semibold">{{ $layer->file_path ? 'Remplacer le fichier' : 'Fichier géospatial' }}</label>
+                            <input type="file" name="layer_file"
+                                   class="form-control @error('layer_file') is-invalid @enderror"
+                                   accept=".zip,.geojson,.json,.gpkg,.kml,.kmz,.gml,.csv,.tif,.tiff">
+                            @error('layer_file')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            <div class="text-muted mt-1" style="font-size:11px;">
+                                Formats acceptés : ZIP (Shapefile), GeoJSON, GeoPackage (.gpkg), KML, GML, CSV, GeoTIFF — max. 100 Mo
                             </div>
                         </div>
                     </div>
@@ -293,7 +369,7 @@
                             <div class="d-flex justify-content-between align-items-center p-3 rounded border bg-light">
                                 <div>
                                     <div class="fw-semibold" style="font-size:13px;">Téléchargeable</div>
-                                    <div class="text-muted" style="font-size:11px;">WFS download autorisé</div>
+                                    <div class="text-muted" style="font-size:11px;">Fichier disponible au téléchargement</div>
                                 </div>
                                 <div class="form-check form-switch mb-0">
                                     <input class="form-check-input" type="checkbox" name="is_downloadable"

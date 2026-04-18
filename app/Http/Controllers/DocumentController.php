@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\WorkflowStatus;
+use App\Http\Controllers\Concerns\DispatchesWorkflowNotifications;
 use App\Http\Requests\DocumentRequest;
 use App\Models\Country;
 use App\Models\Document;
@@ -15,6 +16,7 @@ use Illuminate\Support\Str;
 
 class DocumentController extends Controller
 {
+    use DispatchesWorkflowNotifications;
     public function index(Request $request)
     {
         $this->authorize('viewAny', Document::class);
@@ -169,7 +171,17 @@ class DocumentController extends Controller
         }
 
         try {
+            $fromStatus = $document->status;
             $document->transitionWorkflowTo($newStatus, $request->comment);
+
+            $this->notifyWorkflowTransition(
+                $document, 'document', $document->title,
+                $fromStatus, $newStatus->value,
+                $request->user(), $request->comment,
+            );
+
+            \Illuminate\Support\Facades\Cache::forget('dashboard_kpis');
+            \Illuminate\Support\Facades\Cache::forget('sidebar_pending_count');
 
             return back()->with('success', "Statut mis à jour : {$newStatus->label()}");
         } catch (\InvalidArgumentException $e) {

@@ -9,91 +9,39 @@ class GeoServerWorkspaceSeeder extends Seeder
 {
     public function run(): void
     {
-        $now = now();
-
         $workspaces = [
-            [
-                'name'          => 'ceeac',
-                'namespace_uri' => 'http://sig.ceeac.int/ceeac',
-                'description'   => 'Workspace régional principal CEEAC — couches transnationales et régionales',
-                'is_default'    => true,
-                'is_active'     => true,
-                'last_sync_at'  => $now,
-            ],
-            [
-                'name'          => 'ceeac_national',
-                'namespace_uri' => 'http://sig.ceeac.int/national',
-                'description'   => 'Workspace pour les couches nationales des 11 États membres',
-                'is_default'    => false,
-                'is_active'     => true,
-                'last_sync_at'  => $now,
-            ],
-            [
-                'name'          => 'ceeac_enviro',
-                'namespace_uri' => 'http://sig.ceeac.int/environment',
-                'description'   => 'Workspace dédié aux données environnementales et forestières (COMIFAC)',
-                'is_default'    => false,
-                'is_active'     => true,
-                'last_sync_at'  => $now,
-            ],
+            ['name' => 'ceeac', 'namespace_uri' => 'https://sig.ceeac.org/geoserver/ceeac', 'description' => 'Workspace regional principal', 'is_default' => true],
+            ['name' => 'ceeac_national', 'namespace_uri' => 'https://sig.ceeac.org/geoserver/ceeac_national', 'description' => 'Workspace des couches nationales', 'is_default' => false],
+            ['name' => 'ceeac_enviro', 'namespace_uri' => 'https://sig.ceeac.org/geoserver/ceeac_enviro', 'description' => 'Workspace environnement et forets', 'is_default' => false],
         ];
 
-        foreach ($workspaces as $ws) {
+        foreach ($workspaces as $workspace) {
             DB::table('geoserver_workspaces')->updateOrInsert(
-                ['name' => $ws['name']],
-                array_merge($ws, ['created_at' => $now, 'updated_at' => $now])
+                ['name' => $workspace['name']],
+                $workspace + ['is_active' => true, 'last_sync_at' => now(), 'updated_at' => now(), 'created_at' => now()]
             );
         }
 
-        // Stores PostGIS pour chaque workspace
-        $wsIds = DB::table('geoserver_workspaces')->pluck('id', 'name');
+        $workspaceIds = DB::table('geoserver_workspaces')->pluck('id', 'name');
 
-        $stores = [
-            [
-                'workspace_id'  => $wsIds['ceeac'] ?? 1,
-                'name'          => 'ceeac_postgis',
-                'type'          => 'PostGIS',
-                'description'   => 'Datastore PostGIS principal — base sig_ceeac',
-                'host'          => env('DB_HOST', 'localhost'),
-                'port'          => env('DB_PORT', '5432'),
-                'database_name' => env('DB_DATABASE', 'sig_ceeac'),
-                'schema'        => 'public',
-                'is_default'    => true,
-                'is_active'     => true,
-            ],
-            [
-                'workspace_id'  => $wsIds['ceeac_national'] ?? 2,
-                'name'          => 'ceeac_national_postgis',
-                'type'          => 'PostGIS',
-                'description'   => 'Datastore PostGIS pour les couches nationales',
-                'host'          => env('DB_HOST', 'localhost'),
-                'port'          => env('DB_PORT', '5432'),
-                'database_name' => env('DB_DATABASE', 'sig_ceeac'),
-                'schema'        => 'public',
-                'is_default'    => false,
-                'is_active'     => true,
-            ],
-            [
-                'workspace_id'  => $wsIds['ceeac_enviro'] ?? 3,
-                'name'          => 'ceeac_enviro_postgis',
-                'type'          => 'PostGIS',
-                'description'   => 'Datastore PostGIS pour les données environnementales',
-                'host'          => env('DB_HOST', 'localhost'),
-                'port'          => env('DB_PORT', '5432'),
-                'database_name' => env('DB_DATABASE', 'sig_ceeac'),
-                'schema'        => 'public',
-                'is_default'    => false,
-                'is_active'     => true,
-            ],
-        ];
-
-        foreach ($stores as $store) {
+        foreach (['ceeac', 'ceeac_national', 'ceeac_enviro'] as $name) {
             DB::table('geoserver_stores')->updateOrInsert(
-                ['workspace_id' => $store['workspace_id'], 'name' => $store['name']],
-                array_merge($store, ['created_at' => $now, 'updated_at' => $now])
+                ['workspace_id' => $workspaceIds[$name], 'name' => $name . '_postgis'],
+                [
+                    'workspace_id' => $workspaceIds[$name],
+                    'name' => $name . '_postgis',
+                    'type' => 'PostGIS',
+                    'connection_string' => sprintf(
+                        'host=%s;port=%s;db=%s;schema=public',
+                        env('DB_HOST', '127.0.0.1'),
+                        env('DB_PORT', '5432'),
+                        env('DB_DATABASE', 'sig_ceeac')
+                    ),
+                    'is_active' => true,
+                    'updated_at' => now(),
+                    'created_at' => now(),
+                ]
             );
         }
-
-        $this->command->info('GeoServer : 3 workspaces + 3 stores créés.');
     }
 }

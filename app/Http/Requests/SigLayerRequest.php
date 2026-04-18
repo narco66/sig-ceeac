@@ -15,6 +15,9 @@ class SigLayerRequest extends FormRequest
     {
         $layerId = $this->route('layer')?->id ?? 'NULL';
 
+        // Extensions géospatiales acceptées (zip pour shapefile)
+        $allowedExtensions = 'zip,geojson,json,gpkg,kml,kmz,gml,csv,tif,tiff';
+
         return [
             'category_id'          => 'nullable|exists:layer_categories,id',
             'organisation_id'      => 'nullable|exists:organisations,id',
@@ -25,7 +28,7 @@ class SigLayerRequest extends FormRequest
             'name_en'              => 'nullable|string|max:255',
             'abstract'             => 'nullable|string|max:5000',
             'geometry_type'        => 'required|in:POINT,LINESTRING,POLYGON,MULTIPOINT,MULTILINESTRING,MULTIPOLYGON,RASTER',
-            'source_type'          => 'required|in:vector,raster,wms,wfs,csv,geojson',
+            'source_type'          => 'required|in:vector,raster,wms,wfs,wmts,xyz,csv,geojson,other',
             'geoserver_workspace'  => 'nullable|string|max:100',
             'geoserver_store'      => 'nullable|string|max:100',
             'geoserver_layer'      => 'nullable|string|max:100',
@@ -35,11 +38,18 @@ class SigLayerRequest extends FormRequest
             'is_downloadable'      => 'boolean',
             'min_scale'            => 'nullable|integer|min:0',
             'max_scale'            => 'nullable|integer|min:0',
+            'bbox_min_x'           => 'nullable|numeric|between:-180,180',
+            'bbox_min_y'           => 'nullable|numeric|between:-90,90',
+            'bbox_max_x'           => 'nullable|numeric|between:-180,180',
+            'bbox_max_y'           => 'nullable|numeric|between:-90,90',
             'data_date'            => 'nullable|date',
             'last_update_date'     => 'nullable|date',
+            'feature_count'        => 'nullable|integer|min:0',
             'source_url'           => 'nullable|url|max:500',
             'countries'            => 'nullable|array',
             'countries.*'          => 'exists:countries,id',
+            // Fichier géospatial (optionnel)
+            'layer_file'           => "nullable|file|max:102400|mimes:{$allowedExtensions}",
         ];
     }
 
@@ -53,6 +63,11 @@ class SigLayerRequest extends FormRequest
             'name'                 => 'nom',
             'geometry_type'        => 'type de géométrie',
             'source_type'          => 'type de source',
+            'layer_file'           => 'fichier géospatial',
+            'bbox_min_x'           => 'longitude minimale',
+            'bbox_min_y'           => 'latitude minimale',
+            'bbox_max_x'           => 'longitude maximale',
+            'bbox_max_y'           => 'latitude maximale',
         ];
     }
 }

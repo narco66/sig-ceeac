@@ -42,8 +42,11 @@ class GeoServerController extends Controller implements HasMiddleware
             ->map(function (SigLayer $layer) use ($geoLayers) {
                 $workspace = $layer->geoserver_workspace ?? config('sig.geoserver.workspace');
                 $name = $layer->geoserver_layer;
-                $layer->is_on_geoserver = in_array("{$workspace}:{$name}", $geoLayers)
-                    || in_array($name, $geoLayers);
+                $layer->is_on_geoserver =
+                    (bool) $layer->on_geoserver
+                    || (bool) optional($layer->ogcServices->first())->is_active
+                    || in_array("{$workspace}:{$name}", $geoLayers, true)
+                    || in_array($name, $geoLayers, true);
 
                 return $layer;
             });
@@ -92,10 +95,20 @@ class GeoServerController extends Controller implements HasMiddleware
         $layers = SigLayer::published()->whereNotNull('geoserver_layer')->get();
         $ok = 0;
         $fail = 0;
+        $failures = [];
 
         foreach ($layers as $layer) {
             $result = $this->geoserver->publishLayer($layer);
-            $result['success'] ? $ok++ : $fail++;
+            if ($result['success']) {
+                $ok++;
+                continue;
+            }
+
+            $fail++;
+            $failures[] = [
+                'layer' => $layer->name,
+                'message' => $result['message'] ?? 'Echec inconnu.',
+            ];
         }
 
         $message = "{$ok} couche(s) publiee(s) avec succes.";
@@ -106,6 +119,7 @@ class GeoServerController extends Controller implements HasMiddleware
 
         return redirect()
             ->route('admin.geoserver.index')
-            ->with($fail === 0 ? 'success' : 'warning', $message);
+            ->with($fail === 0 ? 'success' : 'warning', $message)
+            ->with('geoserver_publish_failures', $failures);
     }
 }

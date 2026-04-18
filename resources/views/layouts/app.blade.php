@@ -355,9 +355,17 @@
         @if(session('success') || session('error') || session('warning') || session('info'))
         <div class="px-4 pt-3">
             @if(session('success'))
-            <div class="alert alert-success alert-dismissible fade show sig-flash-auto d-flex align-items-center gap-2" role="alert">
-                <i class="bi bi-check-circle-fill"></i>
-                {{ session('success') }}
+            <div class="alert alert-success alert-dismissible fade show sig-flash-auto d-flex align-items-start gap-2" role="alert">
+                <i class="bi bi-check-circle-fill mt-1"></i>
+                <div>
+                    <div>{{ session('success') }}</div>
+                    @if(session('generated_password'))
+                    <div class="mt-2">
+                        Mot de passe généré :
+                        <code>{{ session('generated_password') }}</code>
+                    </div>
+                    @endif
+                </div>
                 <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
             </div>
             @endif

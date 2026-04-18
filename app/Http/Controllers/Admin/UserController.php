@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Str;
 use OwenIt\Auditing\Models\Audit;
 use Spatie\Permission\Models\Role;
 
@@ -68,15 +69,24 @@ class UserController extends Controller implements HasMiddleware
         $data['is_active'] = $request->boolean('is_active', true);
         unset($data['role'], $data['password_confirmation']);
 
+        $generatedPassword = null;
+
         if (empty($data['password'])) {
-            unset($data['password']);
+            $generatedPassword = Str::password(16);
+            $data['password'] = $generatedPassword;
         }
 
         $user = User::create($data);
         $user->syncRoles([$role]);
 
-        return redirect()->route('admin.users.show', $user)
+        $redirect = redirect()->route('admin.users.show', $user)
             ->with('success', "Utilisateur « {$user->name} » cree.");
+
+        if ($generatedPassword !== null) {
+            $redirect->with('generated_password', $generatedPassword);
+        }
+
+        return $redirect;
     }
 
     public function show(User $user)

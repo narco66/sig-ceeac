@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Enums\WorkflowStatus;
+use App\Exports\LayersExport;
+use App\Http\Controllers\Concerns\DispatchesWorkflowNotifications;
 use App\Http\Requests\SigLayerRequest;
 use App\Models\CoordinateReferenceSystem;
 use App\Models\Country;
@@ -11,9 +13,12 @@ use App\Models\Organisation;
 use App\Models\SensitivityLevel;
 use App\Models\SigLayer;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Facades\Excel;
 
 class SigLayerController extends Controller
 {
+    use DispatchesWorkflowNotifications;
     public function index(Request $request)
     {
         $this->authorize('viewAny', SigLayer::class);
@@ -39,9 +44,9 @@ class SigLayerController extends Controller
             });
         }
 
-        $layers     = $query->paginate(20)->withQueryString();
-        $categories = LayerCategory::orderBy('name')->get();
-        $statuses   = WorkflowStatus::cases();
+        $layers        = $query->paginate(20)->withQueryString();
+        $categories    = LayerCategory::orderBy('name')->get();
+        $statuses      = WorkflowStatus::cases();
         $geometryTypes = ['POINT', 'LINESTRING', 'POLYGON', 'MULTIPOINT', 'MULTILINESTRING', 'MULTIPOLYGON', 'RASTER'];
 
         return view('layers.index', compact('layers', 'categories', 'statuses', 'geometryTypes'));
@@ -60,13 +65,23 @@ class SigLayerController extends Controller
 
         $data = $request->validated();
         $countries = $data['countries'] ?? [];
-        unset($data['countries']);
+        unset($data['countries'], $data['layer_file']);
 
-        $data['owner_id'] = auth()->id();
-        $data['status']   = WorkflowStatus::Draft->value;
+        $data['owner_id']        = auth()->id();
+        $data['status']          = WorkflowStatus::Draft->value;
         $data['is_public']       = $request->boolean('is_public');
         $data['is_queryable']    = $request->boolean('is_queryable');
         $data['is_downloadable'] = $request->boolean('is_downloadable');
+
+        // ── Upload fichier géospatial ─────────────────────────────────────────
+        if ($request->hasFile('layer_file')) {
+            $file = $request->file('layer_file');
+            $path = $file->store("sig_layers/files", 'local');
+            $data['file_path']          = $path;
+            $data['file_original_name'] = $file->getClientOriginalName();
+            $data['file_mime_type']     = $file->getMimeType();
+            $data['file_size_bytes']    = $file->getSize();
+        }
 
         $layer = SigLayer::create($data);
 
@@ -90,6 +105,7 @@ class SigLayerController extends Controller
             'sensitivityLevel',
             'countries',
             'workflowHistory.user',
+            'ogcServices',
         ]);
 
         return view('layers.show', compact('layer'));
@@ -108,11 +124,25 @@ class SigLayerController extends Controller
 
         $data = $request->validated();
         $countries = $data['countries'] ?? [];
-        unset($data['countries']);
+        unset($data['countries'], $data['layer_file']);
 
         $data['is_public']       = $request->boolean('is_public');
         $data['is_queryable']    = $request->boolean('is_queryable');
         $data['is_downloadable'] = $request->boolean('is_downloadable');
+
+        // ── Upload fichier géospatial ─────────────────────────────────────────
+        if ($request->hasFile('layer_file')) {
+            // Supprimer l'ancien fichier
+            if ($layer->file_path) {
+                Storage::disk('local')->delete($layer->file_path);
+            }
+            $file = $request->file('layer_file');
+            $path = $file->store("sig_layers/files", 'local');
+            $data['file_path']          = $path;
+            $data['file_original_name'] = $file->getClientOriginalName();
+            $data['file_mime_type']     = $file->getMimeType();
+            $data['file_size_bytes']    = $file->getSize();
+        }
 
         $layer->update($data);
         $layer->countries()->sync($countries);
@@ -126,6 +156,12 @@ class SigLayerController extends Controller
         $this->authorize('delete', $layer);
 
         $name = $layer->name;
+
+        // Supprimer le fichier associé
+        if ($layer->file_path) {
+            Storage::disk('local')->delete($layer->file_path);
+        }
+
         $layer->delete();
 
         return redirect()->route('layers.index')
@@ -154,7 +190,17 @@ class SigLayerController extends Controller
         }
 
         try {
+            $fromStatus = $layer->status;
             $layer->transitionWorkflowTo($newStatus, $request->comment);
+
+            $this->notifyWorkflowTransition(
+                $layer, 'layer', $layer->name,
+                $fromStatus, $newStatus->value,
+                $request->user(), $request->comment,
+            );
+
+            \Illuminate\Support\Facades\Cache::forget('dashboard_kpis');
+            \Illuminate\Support\Facades\Cache::forget('sidebar_pending_count');
 
             return back()->with('success', "Statut mis à jour : {$newStatus->label()}");
         } catch (\InvalidArgumentException $e) {
@@ -162,18 +208,49 @@ class SigLayerController extends Controller
         }
     }
 
-    // ── Helpers ─────────────────────────────────────────────────────────────
+    // ── Téléchargement du fichier ────────────────────────────────────────────
+
+    public function download(SigLayer $layer)
+    {
+        $this->authorize('view', $layer);
+
+        if (! $layer->is_downloadable) {
+            abort(403, 'Cette couche n\'est pas disponible au téléchargement.');
+        }
+
+        if (! $layer->file_path || ! Storage::disk('local')->exists($layer->file_path)) {
+            return back()->with('error', 'Aucun fichier disponible pour cette couche.');
+        }
+
+        $fileName = $layer->file_original_name ?? basename($layer->file_path);
+
+        return Storage::disk('local')->download($layer->file_path, $fileName);
+    }
+
+    // ── Export Excel ─────────────────────────────────────────────────────────
+
+    public function export(Request $request)
+    {
+        $this->authorize('viewAny', SigLayer::class);
+
+        $filters = $request->only(['status', 'category_id', 'geometry_type', 'search']);
+        $filename = 'couches-sig-' . now()->format('Ymd-His') . '.xlsx';
+
+        return Excel::download(new LayersExport($filters), $filename);
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private function formData(): array
     {
         return [
-            'categories'       => LayerCategory::with('domain')->orderBy('name')->get(),
-            'organisations'    => Organisation::orderBy('name')->get(),
-            'crsList'          => CoordinateReferenceSystem::orderBy('name')->get(),
-            'sensitivityLevels'=> SensitivityLevel::orderBy('access_level')->orderBy('name')->get(),
-            'countries'        => Country::orderBy('name')->get(),
-            'geometryTypes'    => ['POINT', 'LINESTRING', 'POLYGON', 'MULTIPOINT', 'MULTILINESTRING', 'MULTIPOLYGON', 'RASTER'],
-            'sourceTypes'      => ['vector', 'raster', 'wms', 'wfs', 'csv', 'geojson'],
+            'categories'        => LayerCategory::with('domain')->orderBy('name')->get(),
+            'organisations'     => Organisation::orderBy('name')->get(),
+            'crsList'           => CoordinateReferenceSystem::orderBy('name')->get(),
+            'sensitivityLevels' => SensitivityLevel::orderBy('access_level')->orderBy('name')->get(),
+            'countries'         => Country::orderBy('name')->get(),
+            'geometryTypes'     => ['POINT', 'LINESTRING', 'POLYGON', 'MULTIPOINT', 'MULTILINESTRING', 'MULTIPOLYGON', 'RASTER'],
+            'sourceTypes'       => ['vector', 'raster', 'wms', 'wfs', 'wmts', 'xyz', 'csv', 'geojson', 'other'],
         ];
     }
 }

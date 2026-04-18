@@ -36,6 +36,23 @@
                         <textarea name="description" class="form-control" rows="3"
                                   placeholder="Contenu, couverture géographique, usage prévu…">{{ old('description', $dataset?->description) }}</textarea>
                     </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Mots-clés</label>
+                        <input type="text" name="keywords" class="form-control"
+                               value="{{ old('keywords', $dataset?->keywords_string) }}"
+                               placeholder="forêt, biodiversité, Cameroun  (séparés par des virgules)">
+                        <div class="form-text">Séparez les mots-clés par des virgules.</div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Généalogie / Provenance <small class="text-muted fw-normal">(ISO 19115)</small></label>
+                        <textarea name="lineage" class="form-control" rows="2"
+                                  placeholder="Origine, traitement, transformations appliquées…">{{ old('lineage', $dataset?->lineage) }}</textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Qualité des données</label>
+                        <textarea name="data_quality" class="form-control" rows="2"
+                                  placeholder="Complétude, exactitude positionnelle, cohérence logique…">{{ old('data_quality', $dataset?->data_quality) }}</textarea>
+                    </div>
                     <div class="col-md-4">
                         <label class="form-label fw-semibold">Organisation source</label>
                         <input type="text" name="source_organisation" class="form-control"
@@ -145,16 +162,100 @@
             </div>
             <div class="sig-card-body">
                 <div class="row g-3">
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label fw-semibold">Date de début</label>
                         <input type="date" name="data_start_date" class="form-control"
                                value="{{ old('data_start_date', $dataset?->data_start_date?->format('Y-m-d')) }}">
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label fw-semibold">Date de fin</label>
                         <input type="date" name="data_end_date" class="form-control @error('data_end_date') is-invalid @enderror"
                                value="{{ old('data_end_date', $dataset?->data_end_date?->format('Y-m-d')) }}">
                         @error('data_end_date')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Date de publication</label>
+                        <input type="date" name="publication_date" class="form-control"
+                               value="{{ old('publication_date', $dataset?->publication_date?->format('Y-m-d')) }}">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Étendue spatiale (BBox) --}}
+        <div class="sig-card mb-4">
+            <div class="sig-card-header">
+                <h6 class="sig-card-title"><i class="bi bi-bounding-box me-2 text-ceeac"></i>Étendue spatiale (BBox)</h6>
+            </div>
+            <div class="sig-card-body">
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold" style="font-size:12px;">Longitude min</label>
+                        <input type="number" name="bbox_min_x" class="form-control @error('bbox_min_x') is-invalid @enderror"
+                               value="{{ old('bbox_min_x', $dataset?->bbox_min_x) }}"
+                               step="0.000001" min="-180" max="180" placeholder="-18.0">
+                        @error('bbox_min_x')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold" style="font-size:12px;">Latitude min</label>
+                        <input type="number" name="bbox_min_y" class="form-control @error('bbox_min_y') is-invalid @enderror"
+                               value="{{ old('bbox_min_y', $dataset?->bbox_min_y) }}"
+                               step="0.000001" min="-90" max="90" placeholder="-17.0">
+                        @error('bbox_min_y')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold" style="font-size:12px;">Longitude max</label>
+                        <input type="number" name="bbox_max_x" class="form-control @error('bbox_max_x') is-invalid @enderror"
+                               value="{{ old('bbox_max_x', $dataset?->bbox_max_x) }}"
+                               step="0.000001" min="-180" max="180" placeholder="28.0">
+                        @error('bbox_max_x')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold" style="font-size:12px;">Latitude max</label>
+                        <input type="number" name="bbox_max_y" class="form-control @error('bbox_max_y') is-invalid @enderror"
+                               value="{{ old('bbox_max_y', $dataset?->bbox_max_y) }}"
+                               step="0.000001" min="-90" max="90" placeholder="23.0">
+                        @error('bbox_max_y')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                </div>
+                <div class="form-text mt-2">
+                    <i class="bi bi-info-circle me-1"></i>Coordonnées WGS 84 (EPSG:4326). Couvre les 11 pays CEEAC : lon [-18, 28], lat [-17, 23].
+                </div>
+            </div>
+        </div>
+
+        {{-- Fichier de données --}}
+        <div class="sig-card mb-4">
+            <div class="sig-card-header">
+                <h6 class="sig-card-title"><i class="bi bi-file-earmark-arrow-up me-2 text-ceeac"></i>Fichier de données</h6>
+            </div>
+            <div class="sig-card-body">
+                @if($dataset && $dataset->hasFile())
+                <div class="alert alert-info d-flex align-items-center gap-3 mb-3" style="font-size:13px;">
+                    <i class="bi bi-file-earmark-check fs-4"></i>
+                    <div>
+                        <div class="fw-semibold">{{ $dataset->file_original_name }}</div>
+                        <div class="text-muted">{{ $dataset->file_size_human }} — {{ $dataset->file_mime_type }}</div>
+                    </div>
+                    <a href="{{ route('datasets.download', $dataset) }}" class="btn btn-sm btn-outline-info ms-auto">
+                        <i class="bi bi-download"></i>
+                    </a>
+                </div>
+                <label class="form-label fw-semibold" style="font-size:13px;">Remplacer le fichier</label>
+                @else
+                <label class="form-label fw-semibold">Fichier de données</label>
+                @endif
+                <input type="file" name="dataset_file" class="form-control @error('dataset_file') is-invalid @enderror"
+                       accept=".zip,.geojson,.json,.gpkg,.kml,.kmz,.csv,.xlsx,.tif,.tiff,.nc">
+                @error('dataset_file')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                <div class="form-text">Formats acceptés : SHP (zip), GeoJSON, GeoPackage, KML/KMZ, CSV, Excel, GeoTIFF, NetCDF. Max 100 Mo.</div>
+
+                <div class="row g-3 mt-1">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Nombre d'entités / lignes</label>
+                        <input type="number" name="feature_count" class="form-control"
+                               value="{{ old('feature_count', $dataset?->feature_count) }}"
+                               min="0" placeholder="ex: 12345">
                     </div>
                 </div>
             </div>

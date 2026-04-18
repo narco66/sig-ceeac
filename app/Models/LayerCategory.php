@@ -34,4 +34,9 @@ class LayerCategory extends Model
     {
         return $this->hasMany(SigLayer::class, 'category_id');
     }
+
+    public function datasets(): HasMany
+    {
+        return $this->hasMany(Dataset::class, 'category_id');
+    }
 }

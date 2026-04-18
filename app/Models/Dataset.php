@@ -18,12 +18,13 @@ class Dataset extends Model implements Auditable
     protected $fillable = [
         'owner_id', 'organisation_id', 'category_id', 'sensitivity_level_id',
         'code', 'title', 'description', 'format', 'status', 'access_type',
-        'file_path', 'file_size_bytes', 'file_hash',
+        'keywords', 'lineage', 'data_quality',
+        'file_path', 'file_original_name', 'file_mime_type', 'file_size_bytes', 'file_hash',
         'data_start_date', 'data_end_date', 'publication_date',
         'source_organisation', 'license', 'language',
         'spatial_resolution_m', 'bbox_min_x', 'bbox_min_y', 'bbox_max_x', 'bbox_max_y',
         'version', 'parent_version_id',
-        'download_count', 'view_count',
+        'download_count', 'view_count', 'feature_count',
         'validation_notes', 'validated_by', 'validated_at',
         'metadata_iso', 'metadata',
     ];
@@ -33,9 +34,11 @@ class Dataset extends Model implements Auditable
         'data_end_date'    => 'date',
         'publication_date' => 'date',
         'validated_at'     => 'datetime',
+        'keywords'         => 'array',
         'metadata_iso'     => 'array',
         'metadata'         => 'array',
         'file_size_bytes'  => 'integer',
+        'feature_count'    => 'integer',
         'version'          => 'integer',
     ];
 
@@ -77,5 +80,24 @@ class Dataset extends Model implements Auditable
     public function scopePublished($query)
     {
         return $query->where('status', 'published');
+    }
+
+    public function getFileSizeHumanAttribute(): ?string
+    {
+        if (! $this->file_size_bytes) return null;
+        $units = ['o', 'Ko', 'Mo', 'Go'];
+        $i = 0; $size = $this->file_size_bytes;
+        while ($size >= 1024 && $i < count($units) - 1) { $size /= 1024; $i++; }
+        return round($size, 1) . ' ' . $units[$i];
+    }
+
+    public function hasFile(): bool
+    {
+        return $this->file_path && \Illuminate\Support\Facades\Storage::disk('local')->exists($this->file_path);
+    }
+
+    public function getKeywordsStringAttribute(): string
+    {
+        return implode(', ', $this->keywords ?? []);
     }
 }

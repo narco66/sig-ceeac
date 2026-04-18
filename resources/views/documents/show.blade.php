@@ -224,7 +224,7 @@
                         @csrf
                         <div class="mb-3">
                             <label class="form-label fw-semibold" style="font-size:13px;">Nouveau statut</label>
-                            <select name="status" class="form-select">
+                            <select name="transition" class="form-select">
                                 @foreach($transitions as $st)
                                 <option value="{{ $st->value }}">{{ $st->label() }}</option>
                                 @endforeach

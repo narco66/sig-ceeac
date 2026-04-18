@@ -26,6 +26,26 @@
         @endif
     </div>
 
+    @if(session('geoserver_publish_failures'))
+    <div class="sig-card mb-4 border-start border-danger border-4">
+        <div class="sig-card-header">
+            <h6 class="sig-card-title">
+                <i class="bi bi-exclamation-triangle-fill me-2 text-danger"></i>Echecs de publication
+            </h6>
+        </div>
+        <div class="sig-card-body">
+            <ul class="mb-0 ps-3" style="font-size:13px;">
+                @foreach(session('geoserver_publish_failures', []) as $failure)
+                <li class="mb-2">
+                    <strong>{{ $failure['layer'] ?? 'Couche inconnue' }}</strong>
+                    <span class="text-muted">: {{ $failure['message'] ?? 'Echec inconnu.' }}</span>
+                </li>
+                @endforeach
+            </ul>
+        </div>
+    </div>
+    @endif
+
     {{-- Statut GeoServer --}}
     <div class="row g-3 mb-4">
         <div class="col-md-4">

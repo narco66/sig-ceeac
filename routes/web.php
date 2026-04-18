@@ -6,6 +6,12 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\AnalyticsController;
+use App\Http\Controllers\ImportController;
+use App\Http\Controllers\ValidationController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OpenDataController;
+use App\Http\Controllers\SearchController;
+use App\Http\Controllers\SpatialAnalysisController;
 use App\Http\Controllers\ApiDocsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\RapportController;
@@ -51,16 +57,26 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 // ── Couches SIG ──────────────────────────────────────────────────────────────
 Route::middleware(['auth', 'verified'])->group(function () {
+    // Routes statiques AVANT resource pour éviter les conflits avec {layer}
+    Route::get('/layers/export', [SigLayerController::class, 'export'])
+        ->name('layers.export');
+
     Route::resource('layers', SigLayerController::class);
     Route::post('/layers/{layer}/transition', [SigLayerController::class, 'transition'])
         ->name('layers.transition');
+    Route::get('/layers/{layer}/download', [SigLayerController::class, 'download'])
+        ->name('layers.download');
 });
 
 // ── Datasets ─────────────────────────────────────────────────────────────────
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/datasets/export', [DatasetController::class, 'export'])
+        ->name('datasets.export');
     Route::resource('datasets', DatasetController::class);
     Route::post('/datasets/{dataset}/transition', [DatasetController::class, 'transition'])
         ->name('datasets.transition');
+    Route::get('/datasets/{dataset}/download', [DatasetController::class, 'download'])
+        ->name('datasets.download');
 });
 
 // ── Documents ─────────────────────────────────────────────────────────────────
@@ -153,6 +169,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/services', [ServicesController::class, 'index'])->name('services.index');
 });
 
+// ── Imports de données (ETL géospatial) ──────────────────────────────────────
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::resource('imports', ImportController::class)->except(['edit', 'update']);
+    Route::post('/imports/{import}/cancel', [ImportController::class, 'cancel'])
+        ->name('imports.cancel');
+    Route::get('/imports/{import}/status', [ImportController::class, 'status'])
+        ->name('imports.status');
+});
+
 // ── Analyses & Statistiques ───────────────────────────────────────────────────
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/analyses', [AnalyticsController::class, 'index'])->name('analyses.index');
@@ -169,6 +194,34 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/rapports/layers',   [RapportController::class, 'layersPdf'])->name('rapports.layers');
     Route::get('/rapports/datasets', [RapportController::class, 'datasetsPdf'])->name('rapports.datasets');
 });
+
+// ── File de validation ────────────────────────────────────────────────────────
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/validation', [ValidationController::class, 'index'])->name('validation.index');
+});
+
+// ── Analyse Spatiale (M7) ─────────────────────────────────────────────────────
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/spatial', [SpatialAnalysisController::class, 'index'])->name('spatial.index');
+    Route::get('/spatial/coverage', [SpatialAnalysisController::class, 'coverageByCountry'])->name('spatial.coverage');
+
+    // ── Recherche globale ──────────────────────────────────────────────────────
+    Route::get('/recherche', SearchController::class)->name('search');
+
+    // ── Notifications ──────────────────────────────────────────────────────────
+    Route::prefix('notifications')->name('notifications.')->group(function () {
+        Route::get('/', [NotificationController::class, 'index'])->name('index');
+        Route::post('/mark-all-read', [NotificationController::class, 'markAllRead'])->name('markAllRead');
+        Route::post('/destroy-all', [NotificationController::class, 'destroyAll'])->name('destroyAll');
+        Route::post('/{id}/read', [NotificationController::class, 'markRead'])->name('read');
+        Route::delete('/{id}', [NotificationController::class, 'destroy'])->name('destroy');
+    });
+});
+
+// ── Portail Open Data (M9) ────────────────────────────────────────────────────
+Route::get('/portail', [OpenDataController::class, 'index'])->name('opendata.index');
+Route::get('/portail/datasets/{dataset}', [OpenDataController::class, 'dataset'])->name('opendata.dataset');
+Route::get('/portail/couches/{layer}', [OpenDataController::class, 'layer'])->name('opendata.layer');
 
 // ── Auth routes (Breeze) ────────────────────────────────────────────────────
 require __DIR__.'/auth.php';

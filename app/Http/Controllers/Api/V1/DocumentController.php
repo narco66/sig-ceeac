@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\WorkflowStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\V1\DocumentResource;
 use App\Models\Document;
@@ -31,7 +32,7 @@ class DocumentController extends Controller
 
     public function show(Document $document): DocumentResource
     {
-        abort_unless($document->status === 'published', 404);
+        abort_unless($document->status === WorkflowStatus::Published, 404);
 
         $document->load(['domain:id,name', 'uploadedBy:id,name', 'organisation:id,name,acronym']);
 

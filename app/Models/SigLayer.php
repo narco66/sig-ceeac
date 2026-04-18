@@ -20,13 +20,15 @@ class SigLayer extends Model implements Auditable
     protected $fillable = [
         'category_id', 'owner_id', 'organisation_id', 'crs_id', 'sensitivity_level_id',
         'code', 'name', 'name_en', 'abstract',
-        'geometry_type', 'source_type', 'status',
-        'geoserver_workspace', 'geoserver_store', 'geoserver_layer', 'default_style',
+        'geometry_type', 'source_type', 'srid', 'status',
+        'geoserver_workspace', 'geoserver_store', 'geoserver_layer', 'default_style', 'on_geoserver',
         'is_public', 'is_queryable', 'is_downloadable',
         'min_scale', 'max_scale',
         'bbox_min_x', 'bbox_min_y', 'bbox_max_x', 'bbox_max_y',
         'data_date', 'last_update_date', 'feature_count', 'file_size_bytes',
-        'source_url', 'attributes_schema', 'style_config', 'metadata',
+        'view_count', 'download_count',
+        'source_url', 'file_path', 'file_original_name', 'file_mime_type',
+        'attributes_schema', 'style_config', 'metadata',
         'validation_notes', 'validated_by', 'validated_at',
     ];
 
@@ -34,6 +36,7 @@ class SigLayer extends Model implements Auditable
         'is_public'         => 'boolean',
         'is_queryable'      => 'boolean',
         'is_downloadable'   => 'boolean',
+        'on_geoserver'      => 'boolean',
         'attributes_schema' => 'array',
         'style_config'      => 'array',
         'metadata'          => 'array',
@@ -42,6 +45,9 @@ class SigLayer extends Model implements Auditable
         'validated_at'      => 'datetime',
         'feature_count'     => 'integer',
         'file_size_bytes'   => 'integer',
+        'view_count'        => 'integer',
+        'download_count'    => 'integer',
+        'srid'              => 'integer',
     ];
 
     // ── Relationships ────────────────────────────────────────
@@ -112,5 +118,23 @@ class SigLayer extends Model implements Auditable
     {
         $ws = $this->geoserver_workspace ?? config('sig.geoserver.workspace');
         return "{$ws}:{$this->geoserver_layer}";
+    }
+
+    public function getFileSizeHumanAttribute(): ?string
+    {
+        if (! $this->file_size_bytes) return null;
+        $units = ['o', 'Ko', 'Mo', 'Go'];
+        $i = 0;
+        $size = $this->file_size_bytes;
+        while ($size >= 1024 && $i < count($units) - 1) {
+            $size /= 1024;
+            $i++;
+        }
+        return round($size, 1) . ' ' . $units[$i];
+    }
+
+    public function hasFile(): bool
+    {
+        return $this->file_path && \Illuminate\Support\Facades\Storage::disk('local')->exists($this->file_path);
     }
 }

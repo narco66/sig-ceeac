@@ -18,7 +18,7 @@
         </a>
     </div>
 
-    <form method="POST" action="{{ route('layers.store') }}" x-data="layerForm()">
+    <form method="POST" action="{{ route('layers.store') }}" enctype="multipart/form-data" x-data="layerForm()">
         @csrf
 
         <div class="row g-4">
@@ -224,11 +224,77 @@
                                 <input type="date" name="last_update_date" class="form-control"
                                        value="{{ old('last_update_date') }}">
                             </div>
-                            <div class="col-12">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Nombre d'entités</label>
+                                <input type="number" name="feature_count" class="form-control"
+                                       value="{{ old('feature_count') }}" min="0" placeholder="ex: 254">
+                            </div>
+                            <div class="col-md-6">
                                 <label class="form-label fw-semibold">URL source</label>
                                 <input type="url" name="source_url" class="form-control"
                                        value="{{ old('source_url') }}"
                                        placeholder="https://…">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Emprise géographique (BBox) --}}
+                <div class="sig-card mb-4">
+                    <div class="sig-card-header">
+                        <h6 class="sig-card-title"><i class="bi bi-bounding-box me-2 text-ceeac"></i>Emprise géographique (BBox)</h6>
+                    </div>
+                    <div class="sig-card-body">
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <label class="form-label fw-semibold" style="font-size:12px;">Longitude min. (Ouest)</label>
+                                <input type="number" name="bbox_min_x" class="form-control @error('bbox_min_x') is-invalid @enderror"
+                                       step="0.0000001" min="-180" max="180"
+                                       value="{{ old('bbox_min_x') }}" placeholder="-180">
+                                @error('bbox_min_x')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold" style="font-size:12px;">Latitude min. (Sud)</label>
+                                <input type="number" name="bbox_min_y" class="form-control @error('bbox_min_y') is-invalid @enderror"
+                                       step="0.0000001" min="-90" max="90"
+                                       value="{{ old('bbox_min_y') }}" placeholder="-90">
+                                @error('bbox_min_y')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold" style="font-size:12px;">Longitude max. (Est)</label>
+                                <input type="number" name="bbox_max_x" class="form-control @error('bbox_max_x') is-invalid @enderror"
+                                       step="0.0000001" min="-180" max="180"
+                                       value="{{ old('bbox_max_x') }}" placeholder="180">
+                                @error('bbox_max_x')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold" style="font-size:12px;">Latitude max. (Nord)</label>
+                                <input type="number" name="bbox_max_y" class="form-control @error('bbox_max_y') is-invalid @enderror"
+                                       step="0.0000001" min="-90" max="90"
+                                       value="{{ old('bbox_max_y') }}" placeholder="90">
+                                @error('bbox_max_y')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                        </div>
+                        <div class="mt-2 text-muted" style="font-size:11px;">
+                            <i class="bi bi-info-circle me-1"></i>Zone CEEAC par défaut : Lon 8°–36° / Lat -12°–12°
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Fichier géospatial --}}
+                <div class="sig-card mb-4">
+                    <div class="sig-card-header">
+                        <h6 class="sig-card-title"><i class="bi bi-file-earmark-zip me-2 text-ceeac"></i>Fichier de données (optionnel)</h6>
+                    </div>
+                    <div class="sig-card-body">
+                        <div class="mb-0">
+                            <label class="form-label fw-semibold">Fichier géospatial</label>
+                            <input type="file" name="layer_file"
+                                   class="form-control @error('layer_file') is-invalid @enderror"
+                                   accept=".zip,.geojson,.json,.gpkg,.kml,.kmz,.gml,.csv,.tif,.tiff">
+                            @error('layer_file')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            <div class="text-muted mt-1" style="font-size:11px;">
+                                Formats acceptés : ZIP (Shapefile), GeoJSON, GeoPackage (.gpkg), KML, GML, CSV, GeoTIFF — max. 100 Mo
                             </div>
                         </div>
                     </div>

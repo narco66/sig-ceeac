@@ -221,19 +221,46 @@
                 </span>
                 <i class="bi bi-chevron-right ms-auto" id="layer-panel-chevron" style="font-size:11px;transition:transform .2s;"></i>
             </div>
+            <div style="padding:6px 12px;background:#fffbeb;border-bottom:1px solid #fde68a;font-size:10.5px;color:#92400e;display:flex;align-items:center;gap:6px;">
+                <i class="bi bi-info-circle-fill" style="flex-shrink:0;color:#d97706;"></i>
+                <span>Les couches s'affichent en emprise (BBox) jusqu'à publication GeoServer.</span>
+            </div>
             <div id="layer-panel-body">
                 @forelse($layersByCategory as $categoryName => $catLayers)
                 <div class="layer-group-title">
                     <i class="bi bi-folder2-open me-1"></i>{{ $categoryName }}
                 </div>
                 @foreach($catLayers as $layer)
-                <div class="layer-item" id="li-{{ $layer->id }}">
+                @php
+                    $canRender = $layer->on_geoserver
+                        || ($layer->source_type === 'wms' && $layer->source_url)
+                        || ($layer->source_type === 'wfs' && $layer->source_url)
+                        || ($layer->source_type === 'xyz' && $layer->source_url)
+                        || $layer->bbox_min_x !== null;
+                    $renderMode = match(true) {
+                        $layer->on_geoserver => 'wms',
+                        $layer->source_type === 'wms' && $layer->source_url => 'wms-ext',
+                        $layer->source_type === 'wfs' && $layer->source_url => 'wfs',
+                        $layer->source_type === 'xyz' && $layer->source_url => 'xyz',
+                        $layer->bbox_min_x !== null => 'bbox',
+                        default => 'none',
+                    };
+                @endphp
+                <div class="layer-item" id="li-{{ $layer->id }}"
+                     @if(!$canRender) style="opacity:.5;" title="Couche non encore disponible pour visualisation" @endif>
                     <input type="checkbox"
                            id="chk-{{ $layer->id }}"
                            data-layer-id="{{ $layer->id }}"
-                           data-wms-url="{{ $layer->wmsUrl }}"
+                           data-render-mode="{{ $renderMode }}"
+                           data-wms-url="{{ $layer->on_geoserver ? $layer->wmsUrl : ($layer->source_type === 'wms' ? $layer->source_url : '') }}"
                            data-layer-name="{{ $layer->fullLayerName }}"
                            data-layer-title="{{ $layer->name }}"
+                           data-source-url="{{ $layer->source_url }}"
+                           data-geom-type="{{ $layer->geometry_type }}"
+                           @if($layer->bbox_min_x !== null)
+                           data-bbox="{{ $layer->bbox_min_x }},{{ $layer->bbox_min_y }},{{ $layer->bbox_max_x }},{{ $layer->bbox_max_y }}"
+                           @endif
+                           @if(!$canRender) disabled @endif
                            onchange="toggleLayer(this)">
                     <label for="chk-{{ $layer->id }}" class="layer-item-name" style="cursor:pointer;margin:0;">
                         <span style="font-weight:500;">{{ $layer->name }}</span>
@@ -241,16 +268,20 @@
                         <br><span style="font-size:10.5px;color:#9ca3af;">{{ $layer->organisation->acronym ?? $layer->organisation->name }}</span>
                         @endif
                     </label>
-                    @if($layer->is_queryable)
-                    <span class="badge bg-light text-muted border" style="font-size:9px;" title="Interrogeable">Q</span>
+                    @if($renderMode === 'wms')
+                    <span class="badge bg-success" style="font-size:9px;" title="WMS GeoServer">WMS</span>
+                    @elseif($renderMode === 'bbox')
+                    <span class="badge bg-light text-muted border" style="font-size:9px;" title="Aperçu d'emprise">BBox</span>
+                    @elseif($renderMode === 'none')
+                    <span class="badge bg-light text-muted border" style="font-size:9px;" title="Non disponible">—</span>
                     @endif
                 </div>
                 <div class="layer-opacity-wrap" id="opacity-{{ $layer->id }}" style="display:none;">
-                    <input type="range" min="0" max="1" step="0.05" value="1"
+                    <input type="range" min="0" max="1" step="0.05" value="0.7"
                            data-layer-id="{{ $layer->id }}"
                            onchange="setLayerOpacity(this)"
                            oninput="setLayerOpacity(this)">
-                    <span class="layer-opacity-label" id="opacitylabel-{{ $layer->id }}">100%</span>
+                    <span class="layer-opacity-label" id="opacitylabel-{{ $layer->id }}">70%</span>
                 </div>
                 @endforeach
                 @empty
@@ -346,55 +377,137 @@
         controls: ol.control.defaults.defaults({ zoom: false }),
     });
 
-    // ── Registre des couches WMS ─────────────────────────────────────────────
-    const wmsLayers = {}; // layerId → ol.layer.Tile
+    // ── Registre des couches ─────────────────────────────────────────────────
+    const olLayers = {}; // layerId → ol.layer.*
 
-    function toggleLayer(checkbox) {
-        const id       = checkbox.dataset.layerId;
-        const wmsUrl   = checkbox.dataset.wmsUrl;
-        const layerName = checkbox.dataset.layerName;
-        const opacityWrap = document.getElementById('opacity-' + id);
+    // Palette de couleurs pour les bbox
+    const BBOX_PALETTE = [
+        '#1A3A5C','#2B5EA7','#e74c3c','#27ae60','#f39c12',
+        '#8e44ad','#16a085','#d35400','#2980b9','#c0392b',
+    ];
+    let paletteIdx = 0;
 
-        if (checkbox.checked) {
-            if (!wmsUrl || wmsUrl === '') {
-                checkbox.checked = false;
-                alert('Cette couche n\'a pas d\'URL WMS configurée.');
-                return;
-            }
-            if (!wmsLayers[id]) {
-                wmsLayers[id] = new ol.layer.Tile({
+    function buildLayer(checkbox) {
+        const id         = checkbox.dataset.layerId;
+        const mode       = checkbox.dataset.renderMode;
+        const wmsUrl     = checkbox.dataset.wmsUrl;
+        const layerName  = checkbox.dataset.layerName;
+        const sourceUrl  = checkbox.dataset.sourceUrl;
+        const bboxStr    = checkbox.dataset.bbox;
+
+        switch (mode) {
+
+            // ── WMS GeoServer ──────────────────────────────────────────────
+            case 'wms':
+            case 'wms-ext': {
+                const url = (mode === 'wms') ? wmsUrl : sourceUrl;
+                return new ol.layer.Tile({
                     source: new ol.source.TileWMS({
-                        url: wmsUrl,
-                        params: {
-                            'LAYERS': layerName,
-                            'TILED': true,
-                            'FORMAT': 'image/png',
-                            'TRANSPARENT': true,
-                        },
+                        url,
+                        params: { LAYERS: layerName, TILED: true, FORMAT: 'image/png', TRANSPARENT: true },
                         serverType: 'geoserver',
                         crossOrigin: 'anonymous',
                     }),
-                    opacity: 1,
+                    opacity: 0.85,
                 });
-                map.addLayer(wmsLayers[id]);
+            }
+
+            // ── WFS vecteur externe ────────────────────────────────────────
+            case 'wfs': {
+                const wfsUrl = sourceUrl + '?service=WFS&version=2.0.0&request=GetFeature'
+                    + `&typeNames=${layerName}&outputFormat=application/json`;
+                return new ol.layer.Vector({
+                    source: new ol.source.Vector({
+                        url: wfsUrl,
+                        format: new ol.format.GeoJSON(),
+                    }),
+                    style: makeBboxStyle(BBOX_PALETTE[paletteIdx++ % BBOX_PALETTE.length]),
+                    opacity: 0.85,
+                });
+            }
+
+            // ── XYZ tuiles ────────────────────────────────────────────────
+            case 'xyz': {
+                return new ol.layer.Tile({
+                    source: new ol.source.XYZ({ url: sourceUrl }),
+                    opacity: 0.85,
+                });
+            }
+
+            // ── BBox emprise (fallback visuel) ─────────────────────────────
+            case 'bbox': {
+                if (!bboxStr) return null;
+                const [minX, minY, maxX, maxY] = bboxStr.split(',').map(Number);
+                const color = BBOX_PALETTE[paletteIdx++ % BBOX_PALETTE.length];
+                const extent = ol.proj.transformExtent([minX, minY, maxX, maxY], 'EPSG:4326', 'EPSG:3857');
+                const poly = new ol.geom.Polygon([[
+                    [extent[0], extent[1]], [extent[2], extent[1]],
+                    [extent[2], extent[3]], [extent[0], extent[3]],
+                    [extent[0], extent[1]],
+                ]]);
+                const feature = new ol.Feature({ geometry: poly, name: checkbox.dataset.layerTitle });
+                feature.setId('bbox-' + id);
+
+                const lyr = new ol.layer.Vector({
+                    source: new ol.source.Vector({ features: [feature] }),
+                    style: makeBboxStyle(color),
+                    opacity: 0.7,
+                });
+                // Stocker l'extent pour zoom automatique
+                lyr._extent = extent;
+                lyr._color  = color;
+                return lyr;
+            }
+
+            default:
+                return null;
+        }
+    }
+
+    function makeBboxStyle(color) {
+        return new ol.style.Style({
+            stroke: new ol.style.Stroke({ color, width: 2 }),
+            fill:   new ol.style.Fill({ color: color + '22' }), // ~13% opacity
+        });
+    }
+
+    function toggleLayer(checkbox) {
+        const id          = checkbox.dataset.layerId;
+        const mode        = checkbox.dataset.renderMode;
+        const opacityWrap = document.getElementById('opacity-' + id);
+
+        if (checkbox.checked) {
+            if (!olLayers[id]) {
+                const lyr = buildLayer(checkbox);
+                if (!lyr) {
+                    checkbox.checked = false;
+                    return;
+                }
+                olLayers[id] = lyr;
+                map.addLayer(lyr);
+
+                // Zoom automatique sur l'emprise de la couche (bbox mode)
+                if (mode === 'bbox' && lyr._extent) {
+                    map.getView().fit(lyr._extent, {
+                        padding: [40, 320, 40, 60],
+                        duration: 600,
+                        maxZoom: 10,
+                    });
+                }
             } else {
-                wmsLayers[id].setVisible(true);
+                olLayers[id].setVisible(true);
             }
             if (opacityWrap) opacityWrap.style.display = 'flex';
         } else {
-            if (wmsLayers[id]) {
-                wmsLayers[id].setVisible(false);
-            }
+            if (olLayers[id]) olLayers[id].setVisible(false);
             if (opacityWrap) opacityWrap.style.display = 'none';
         }
     }
 
     function setLayerOpacity(input) {
-        const id = input.dataset.layerId;
+        const id  = input.dataset.layerId;
         const val = parseFloat(input.value);
-        if (wmsLayers[id]) {
-            wmsLayers[id].setOpacity(val);
-        }
+        if (olLayers[id]) olLayers[id].setOpacity(val);
         const label = document.getElementById('opacitylabel-' + id);
         if (label) label.textContent = Math.round(val * 100) + '%';
     }
@@ -466,52 +579,74 @@
     map.on('singleclick', (evt) => {
         if (!infoMode) return;
 
-        // Requêtes GetFeatureInfo sur les couches WMS visibles et interrogeables
-        const activeQueryable = Array.from(
+        const checkedBoxes = Array.from(
             document.querySelectorAll('#layer-panel-body input[type=checkbox]:checked')
-        ).filter(chk => {
-            const id = chk.dataset.layerId;
-            return wmsLayers[id] && wmsLayers[id].getVisible();
-        });
+        );
 
-        if (activeQueryable.length === 0) {
-            showPopup(evt.pixel, '<em style="color:#9ca3af;">Activez une couche interrogeable.</em>');
+        if (checkedBoxes.length === 0) {
+            showPopup(evt.pixel, '<em style="color:#9ca3af;">Activez une couche d\'abord.</em>');
             return;
         }
 
-        // On interroge la première couche cochée
-        const chk  = activeQueryable[0];
-        const layer = wmsLayers[chk.dataset.layerId];
-        const source = layer.getSource();
-        const viewRes = map.getView().getResolution();
-        const url = source.getFeatureInfoUrl(
-            evt.coordinate, viewRes, 'EPSG:3857',
-            { 'INFO_FORMAT': 'application/json', 'FEATURE_COUNT': 5 }
-        );
-        if (!url) return;
+        // Prefer WMS layers for GetFeatureInfo; fall back to bbox info
+        const wmsChk = checkedBoxes.find(chk => {
+            const mode = chk.dataset.renderMode;
+            const id   = chk.dataset.layerId;
+            return (mode === 'wms' || mode === 'wms-ext') && olLayers[id]?.getVisible();
+        });
 
-        showPopup(evt.pixel, '<span style="color:#9ca3af;font-size:11px;"><i class="bi bi-arrow-clockwise"></i> Chargement…</span>');
+        if (wmsChk) {
+            const layer  = olLayers[wmsChk.dataset.layerId];
+            const source = layer.getSource();
+            const viewRes = map.getView().getResolution();
+            const url = source.getFeatureInfoUrl(
+                evt.coordinate, viewRes, 'EPSG:3857',
+                { 'INFO_FORMAT': 'application/json', 'FEATURE_COUNT': 5 }
+            );
+            if (!url) return;
 
-        fetch(url, { headers: { 'Accept': 'application/json' } })
-            .then(r => r.json())
-            .then(data => {
-                if (!data.features || data.features.length === 0) {
-                    popupCt.innerHTML = '<em style="color:#9ca3af;">Aucun résultat à cet endroit.</em>';
-                    return;
-                }
-                const props = data.features[0].properties;
-                let html = `<div style="font-weight:600;color:var(--ceeac-blue-dark,#1a3a5c);margin-bottom:6px;">${chk.dataset.layerTitle}</div>`;
-                html += '<table style="width:100%;border-collapse:collapse;">';
-                Object.entries(props).forEach(([k, v]) => {
-                    if (v === null || v === '') return;
-                    html += `<tr><td style="color:#6b7280;padding:2px 0;vertical-align:top;white-space:nowrap;padding-right:8px;">${k}</td><td style="word-break:break-word;">${v}</td></tr>`;
-                });
-                html += '</table>';
-                popupCt.innerHTML = html;
-            })
-            .catch(() => {
-                popupCt.innerHTML = '<em style="color:#dc3545;">Erreur de récupération.</em>';
-            });
+            showPopup(evt.pixel, '<span style="color:#9ca3af;font-size:11px;"><i class="bi bi-arrow-clockwise"></i> Chargement…</span>');
+
+            fetch(url, { headers: { Accept: 'application/json' } })
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.features?.length) {
+                        popupCt.innerHTML = '<em style="color:#9ca3af;">Aucun résultat ici.</em>';
+                        return;
+                    }
+                    const props = data.features[0].properties;
+                    let html = `<div style="font-weight:600;color:#1a3a5c;margin-bottom:6px;">${wmsChk.dataset.layerTitle}</div>`;
+                    html += '<table style="width:100%;border-collapse:collapse;">';
+                    Object.entries(props).forEach(([k, v]) => {
+                        if (v === null || v === '') return;
+                        html += `<tr><td style="color:#6b7280;padding:2px 0;vertical-align:top;white-space:nowrap;padding-right:8px;">${k}</td><td style="word-break:break-word;">${v}</td></tr>`;
+                    });
+                    html += '</table>';
+                    popupCt.innerHTML = html;
+                })
+                .catch(() => { popupCt.innerHTML = '<em style="color:#dc3545;">Erreur de récupération.</em>'; });
+            return;
+        }
+
+        // BBox layers: show layer info in popup
+        const bboxChk = checkedBoxes.find(chk => chk.dataset.renderMode === 'bbox');
+        if (bboxChk) {
+            const [minX, minY, maxX, maxY] = (bboxChk.dataset.bbox || '').split(',').map(Number);
+            showPopup(evt.pixel,
+                `<div style="font-weight:600;color:#1a3a5c;margin-bottom:6px;">
+                    <i class="bi bi-bounding-box me-1"></i>${bboxChk.dataset.layerTitle}
+                 </div>
+                 <div style="font-size:11px;color:#6b7280;margin-top:4px;">
+                    <div>Emprise WGS 84</div>
+                    <div style="font-family:monospace;">[${minX}, ${minY}] → [${maxX}, ${maxY}]</div>
+                    <div class="mt-1 p-1 rounded" style="background:#fff8e1;color:#856404;font-size:10px;">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Couche non encore publiée sur GeoServer.<br>
+                        L'emprise géographique est affichée à titre indicatif.
+                    </div>
+                 </div>`
+            );
+        }
     });
 
     function showPopup(pixel, html) {

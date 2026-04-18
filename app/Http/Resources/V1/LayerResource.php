@@ -41,10 +41,25 @@ class LayerResource extends JsonResource
                 'max_x' => $this->bbox_max_x,
                 'max_y' => $this->bbox_max_y,
             ]),
+            'owner'         => $this->whenLoaded('owner', fn() => [
+                'id'   => $this->owner->id,
+                'name' => $this->owner->name,
+            ]),
+            'countries'     => $this->whenLoaded('countries', fn() =>
+                $this->countries->map(fn($c) => ['id' => $c->id, 'name' => $c->name, 'iso2' => $c->iso2])
+            ),
+            'ogc_services'  => $this->whenLoaded('ogcServices', fn() =>
+                $this->ogcServices->where('is_active', true)->map(fn($s) => [
+                    'type'             => $s->service_type,
+                    'capabilities_url' => $s->capabilities_url,
+                ])
+            ),
+            'on_geoserver'  => $this->on_geoserver,
             'wms_url'       => $this->wmsUrl,
             'full_layer_name' => $this->when($this->geoserver_layer !== null, $this->fullLayerName),
             'data_date'     => $this->data_date?->toDateString(),
             'feature_count' => $this->feature_count,
+            'file_size_bytes' => $this->file_size_bytes,
             'updated_at'    => $this->updated_at?->toIso8601String(),
         ];
     }

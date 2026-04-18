@@ -115,6 +115,272 @@
         </div>
     </div>
 
+    {{-- ── FILE DE TRAVAIL ── --}}
+    @if(!empty($workQueue))
+    <div class="row g-4 mb-4">
+
+        {{-- À valider (pour validateurs / admins) --}}
+        @if(isset($workQueue['to_validate']) && $workQueue['to_validate']['total'] > 0)
+        <div class="col-12">
+            <div class="sig-card border-start border-warning border-4">
+                <div class="sig-card-header">
+                    <h6 class="sig-card-title">
+                        <i class="bi bi-clock-history me-2 text-warning"></i>
+                        À valider
+                        <span class="badge bg-warning text-dark ms-2" style="font-size:11px;">
+                            {{ $workQueue['to_validate']['total'] }}
+                        </span>
+                    </h6>
+                </div>
+                <div class="sig-card-body p-0">
+                    <div class="row g-0">
+                        {{-- Couches en attente --}}
+                        @if($workQueue['to_validate']['layers']->isNotEmpty())
+                        <div class="col-md-4 border-end">
+                            <div class="px-3 py-2 border-bottom bg-light d-flex align-items-center gap-2" style="font-size:12px;font-weight:600;">
+                                <i class="bi bi-layers-fill text-primary"></i> Couches SIG
+                                <span class="badge bg-primary" style="font-size:9px;">{{ $workQueue['to_validate']['layers']->count() }}</span>
+                            </div>
+                            <ul class="list-group list-group-flush">
+                                @foreach($workQueue['to_validate']['layers'] as $item)
+                                @php $sc = config('sig.workflow.statuses.' . $item->status, []); @endphp
+                                <li class="list-group-item px-3 py-2" style="font-size:12px;">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="flex-grow-1 overflow-hidden">
+                                            <a href="{{ route('layers.show', $item) }}"
+                                               class="text-decoration-none fw-semibold text-truncate d-block"
+                                               style="color:var(--ceeac-blue-dark);font-size:12px;">
+                                                {{ $item->name }}
+                                            </a>
+                                            <span class="text-muted" style="font-size:10.5px;">
+                                                {{ $item->category?->name ?? '—' }} · {{ $item->updated_at->diffForHumans() }}
+                                            </span>
+                                        </div>
+                                        <span class="badge bg-{{ $sc['color'] ?? 'secondary' }} flex-shrink-0" style="font-size:9px;">
+                                            {{ $sc['label'] ?? $item->status }}
+                                        </span>
+                                    </div>
+                                </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                        @endif
+
+                        {{-- Datasets en attente --}}
+                        @if($workQueue['to_validate']['datasets']->isNotEmpty())
+                        <div class="col-md-4 border-end">
+                            <div class="px-3 py-2 border-bottom bg-light d-flex align-items-center gap-2" style="font-size:12px;font-weight:600;">
+                                <i class="bi bi-database-fill text-success"></i> Datasets
+                                <span class="badge bg-success" style="font-size:9px;">{{ $workQueue['to_validate']['datasets']->count() }}</span>
+                            </div>
+                            <ul class="list-group list-group-flush">
+                                @foreach($workQueue['to_validate']['datasets'] as $item)
+                                @php $sc = config('sig.workflow.statuses.' . $item->status, []); @endphp
+                                <li class="list-group-item px-3 py-2" style="font-size:12px;">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="flex-grow-1 overflow-hidden">
+                                            <a href="{{ route('datasets.show', $item) }}"
+                                               class="text-decoration-none fw-semibold text-truncate d-block"
+                                               style="color:var(--ceeac-blue-dark);font-size:12px;">
+                                                {{ $item->title }}
+                                            </a>
+                                            <span class="text-muted" style="font-size:10.5px;">
+                                                {{ $item->updated_at->diffForHumans() }}
+                                            </span>
+                                        </div>
+                                        <span class="badge bg-{{ $sc['color'] ?? 'secondary' }} flex-shrink-0" style="font-size:9px;">
+                                            {{ $sc['label'] ?? $item->status }}
+                                        </span>
+                                    </div>
+                                </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                        @endif
+
+                        {{-- Documents en attente --}}
+                        @if($workQueue['to_validate']['docs']->isNotEmpty())
+                        <div class="col-md-4">
+                            <div class="px-3 py-2 border-bottom bg-light d-flex align-items-center gap-2" style="font-size:12px;font-weight:600;">
+                                <i class="bi bi-file-earmark-fill text-warning"></i> Documents
+                                <span class="badge bg-warning text-dark" style="font-size:9px;">{{ $workQueue['to_validate']['docs']->count() }}</span>
+                            </div>
+                            <ul class="list-group list-group-flush">
+                                @foreach($workQueue['to_validate']['docs'] as $item)
+                                @php $sc = config('sig.workflow.statuses.' . $item->status, []); @endphp
+                                <li class="list-group-item px-3 py-2" style="font-size:12px;">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="flex-grow-1 overflow-hidden">
+                                            <a href="{{ route('documents.show', $item) }}"
+                                               class="text-decoration-none fw-semibold text-truncate d-block"
+                                               style="color:var(--ceeac-blue-dark);font-size:12px;">
+                                                {{ $item->title }}
+                                            </a>
+                                            <span class="text-muted" style="font-size:10.5px;">
+                                                {{ $item->updated_at->diffForHumans() }}
+                                            </span>
+                                        </div>
+                                        <span class="badge bg-{{ $sc['color'] ?? 'secondary' }} flex-shrink-0" style="font-size:9px;">
+                                            {{ $sc['label'] ?? $item->status }}
+                                        </span>
+                                    </div>
+                                </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endif
+
+        {{-- Mes soumissions + Imports + Notifications --}}
+        @php
+            $hasSubmissions   = isset($workQueue['my_submissions'])  && $workQueue['my_submissions']->isNotEmpty();
+            $hasImports       = isset($workQueue['imports'])          && $workQueue['imports']->isNotEmpty();
+            $hasNotifications = isset($workQueue['notifications'])    && $workQueue['notifications']->isNotEmpty();
+            $colWidth = ($hasSubmissions && ($hasImports || $hasNotifications)) ? 'col-lg-6' : 'col-12';
+        @endphp
+
+        {{-- Mes soumissions en cours --}}
+        @if($hasSubmissions)
+        <div class="{{ $colWidth }}">
+            <div class="sig-card h-100">
+                <div class="sig-card-header">
+                    <h6 class="sig-card-title">
+                        <i class="bi bi-send me-2 text-ceeac"></i>Mes soumissions en cours
+                    </h6>
+                </div>
+                <div class="sig-card-body p-0">
+                    <ul class="list-group list-group-flush">
+                        @foreach($workQueue['my_submissions'] as $item)
+                        @php
+                            $sc  = config('sig.workflow.statuses.' . $item['status'], []);
+                            $ico = $item['type'] === 'layer' ? 'bi-layers-fill text-primary' : 'bi-database-fill text-success';
+                        @endphp
+                        <li class="list-group-item px-3 py-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi {{ $ico }} flex-shrink-0" style="font-size:13px;"></i>
+                                <div class="flex-grow-1 overflow-hidden">
+                                    <a href="{{ $item['url'] }}"
+                                       class="text-decoration-none fw-semibold text-truncate d-block"
+                                       style="color:var(--ceeac-blue-dark);font-size:12px;">
+                                        {{ $item['title'] }}
+                                    </a>
+                                    <span class="text-muted" style="font-size:10.5px;">
+                                        {{ $item['date']->diffForHumans() }}
+                                    </span>
+                                </div>
+                                <span class="badge bg-{{ $sc['color'] ?? 'secondary' }} flex-shrink-0" style="font-size:9px;">
+                                    {{ $sc['label'] ?? $item['status'] }}
+                                </span>
+                            </div>
+                        </li>
+                        @endforeach
+                    </ul>
+                </div>
+            </div>
+        </div>
+        @endif
+
+        {{-- Imports récents + Notifications (côte à côte ou pleine largeur) --}}
+        @if($hasImports || $hasNotifications)
+        <div class="{{ $hasSubmissions ? $colWidth : 'col-12' }}">
+            <div class="row g-4 h-100">
+
+                @if($hasImports)
+                <div class="{{ $hasNotifications ? 'col-md-6' : 'col-12' }}">
+                    <div class="sig-card h-100">
+                        <div class="sig-card-header">
+                            <h6 class="sig-card-title">
+                                <i class="bi bi-cloud-upload me-2 text-ceeac"></i>Imports récents
+                            </h6>
+                            <a href="{{ route('imports.index') }}" style="font-size:12px;">Tout voir</a>
+                        </div>
+                        <div class="sig-card-body p-0">
+                            <ul class="list-group list-group-flush">
+                                @foreach($workQueue['imports'] as $imp)
+                                <li class="list-group-item px-3 py-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <i class="bi {{ $imp->status->icon() }} text-{{ $imp->status->color() }} flex-shrink-0" style="font-size:14px;"></i>
+                                        <div class="flex-grow-1 overflow-hidden">
+                                            <a href="{{ route('imports.show', $imp) }}"
+                                               class="text-decoration-none fw-semibold text-truncate d-block"
+                                               style="color:var(--ceeac-blue-dark);font-size:12px;">
+                                                {{ $imp->name ?? $imp->source_file_name ?? 'Import #' . $imp->id }}
+                                            </a>
+                                            <span class="text-muted" style="font-size:10.5px;">
+                                                {{ $imp->created_at->diffForHumans() }}
+                                            </span>
+                                        </div>
+                                        <span class="badge bg-{{ $imp->status->color() }} flex-shrink-0" style="font-size:9px;">
+                                            {{ $imp->status->label() }}
+                                        </span>
+                                    </div>
+                                </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                @endif
+
+                @if($hasNotifications)
+                <div class="{{ $hasImports ? 'col-md-6' : 'col-12' }}">
+                    <div class="sig-card h-100">
+                        <div class="sig-card-header">
+                            <h6 class="sig-card-title">
+                                <i class="bi bi-bell-fill me-2 text-ceeac"></i>Notifications
+                                <span class="badge bg-danger ms-1" style="font-size:10px;">
+                                    {{ $workQueue['notifications']->count() }}
+                                </span>
+                            </h6>
+                            <a href="{{ route('notifications.index') }}" style="font-size:12px;">Tout voir</a>
+                        </div>
+                        <div class="sig-card-body p-0">
+                            <ul class="list-group list-group-flush">
+                                @foreach($workQueue['notifications'] as $notif)
+                                @php
+                                    $nd = $notif->data;
+                                    $nColor = $nd['color'] ?? 'secondary';
+                                    $nIcon  = $nd['icon']  ?? 'bi-bell';
+                                @endphp
+                                <li class="list-group-item px-3 py-2">
+                                    <div class="d-flex align-items-start gap-2">
+                                        <span class="badge bg-{{ $nColor }} flex-shrink-0 mt-1"
+                                              style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:50%;font-size:11px;">
+                                            <i class="bi {{ $nIcon }}"></i>
+                                        </span>
+                                        <div class="flex-grow-1 overflow-hidden">
+                                            <div class="text-truncate" style="font-size:12px;font-weight:500;color:var(--ceeac-blue-dark);">
+                                                {{ $nd['message'] ?? '' }}
+                                            </div>
+                                            <span class="text-muted" style="font-size:10.5px;">
+                                                {{ $notif->created_at->diffForHumans() }}
+                                            </span>
+                                        </div>
+                                        @if(!empty($nd['url']))
+                                        <a href="{{ $nd['url'] }}" class="text-muted flex-shrink-0" style="font-size:11px;">
+                                            <i class="bi bi-arrow-right"></i>
+                                        </a>
+                                        @endif
+                                    </div>
+                                </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                @endif
+
+            </div>
+        </div>
+        @endif
+
+    </div>
+    @endif
+
     {{-- ── MAP + RECENT ACTIVITY ── --}}
     <div class="row g-4 mb-4">
 
@@ -320,40 +586,57 @@
     {{-- ── PAYS MEMBRES ── --}}
     <div class="sig-card">
         <div class="sig-card-header">
-            <h6 class="sig-card-title"><i class="bi bi-flag-fill me-2 text-ceeac"></i>États membres de la CEEAC</h6>
+            <h6 class="sig-card-title">
+                <i class="bi bi-flag-fill me-2 text-ceeac"></i>États membres de la CEEAC
+                <span class="ms-2 badge bg-light text-dark border" style="font-size:11px;">{{ $memberCountries->count() }}</span>
+            </h6>
+            @can('view-countries')
+            <a href="{{ route('referentiels.pays.index') }}" style="font-size:12px;">
+                Voir tous <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+            @endcan
         </div>
         <div class="sig-card-body">
+            @if($memberCountries->isEmpty())
+            <div class="text-center text-muted py-4" style="font-size:13px;">
+                <i class="bi bi-flag fs-3 d-block mb-2 opacity-25"></i>
+                Aucun pays membre en base de données.
+                <div style="font-size:11px;margin-top:4px;">Lancez <code>php artisan db:seed</code> pour initialiser les données.</div>
+            </div>
+            @else
             <div class="row g-2">
-                @php
-                $pays = [
-                    ['name' => 'Angola',               'iso' => 'AO', 'capital' => 'Luanda'],
-                    ['name' => 'Burundi',               'iso' => 'BI', 'capital' => 'Gitega'],
-                    ['name' => 'Cameroun',              'iso' => 'CM', 'capital' => 'Yaoundé'],
-                    ['name' => 'Centrafrique',          'iso' => 'CF', 'capital' => 'Bangui'],
-                    ['name' => 'Congo',                 'iso' => 'CG', 'capital' => 'Brazzaville'],
-                    ['name' => 'RD Congo',              'iso' => 'CD', 'capital' => 'Kinshasa'],
-                    ['name' => 'Gabon',                 'iso' => 'GA', 'capital' => 'Libreville'],
-                    ['name' => 'Guinée Équatoriale',    'iso' => 'GQ', 'capital' => 'Malabo'],
-                    ['name' => 'Rwanda',                'iso' => 'RW', 'capital' => 'Kigali'],
-                    ['name' => 'São Tomé-et-Príncipe',  'iso' => 'ST', 'capital' => 'São Tomé'],
-                    ['name' => 'Tchad',                 'iso' => 'TD', 'capital' => 'N\'Djaména'],
-                ];
-                @endphp
-                @foreach($pays as $p)
+                @foreach($memberCountries as $country)
                 <div class="col-6 col-md-4 col-lg-3 col-xl-2">
-                    <div class="d-flex align-items-center gap-2 p-2 rounded border" style="background:#f8fafc;">
-                        <img src="https://flagcdn.com/24x18/{{ strtolower($p['iso']) }}.png"
-                             alt="{{ $p['name'] }}" width="24" height="18"
-                             onerror="this.style.display='none'"
-                             style="border-radius:2px;flex-shrink:0;">
-                        <div>
-                            <div style="font-size:12.5px;font-weight:600;color:var(--ceeac-blue-dark);">{{ $p['name'] }}</div>
-                            <div style="font-size:11px;color:#9ca3af;">{{ $p['capital'] }}</div>
+                    @can('view-countries')
+                    <a href="{{ route('referentiels.pays.show', $country) }}" class="text-decoration-none">
+                    @endcan
+                        <div class="d-flex align-items-center gap-2 p-2 rounded border country-card"
+                             style="background:#f8fafc;transition:all .15s;cursor:{{ auth()->user()->can('view-countries') ? 'pointer' : 'default' }};">
+                            <img src="https://flagcdn.com/24x18/{{ strtolower($country->iso2) }}.png"
+                                 alt="{{ $country->name }}" width="24" height="18"
+                                 onerror="this.style.display='none'"
+                                 style="border-radius:2px;flex-shrink:0;">
+                            <div class="overflow-hidden">
+                                <div style="font-size:12.5px;font-weight:600;color:var(--ceeac-blue-dark);
+                                            white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    {{ $country->name }}
+                                </div>
+                                @if($country->capital)
+                                <div style="font-size:10.5px;color:#9ca3af;">{{ $country->capital }}</div>
+                                @endif
+                            </div>
+                            @can('view-countries')
+                            <i class="bi bi-chevron-right ms-auto text-muted flex-shrink-0"
+                               style="font-size:10px;opacity:.5;"></i>
+                            @endcan
                         </div>
-                    </div>
+                    @can('view-countries')
+                    </a>
+                    @endcan
                 </div>
                 @endforeach
             </div>
+            @endif
         </div>
     </div>
 
@@ -363,6 +646,15 @@
         #dashboard-map { background: #e8ecef; }
         .ol-zoom { display: none; }
         .ol-attribution { font-size: 10px; }
+        a:hover .country-card {
+            background: #eff6ff !important;
+            border-color: var(--ceeac-blue) !important;
+            box-shadow: 0 2px 8px rgba(0,74,152,.12);
+        }
+        a:hover .country-card .bi-chevron-right {
+            opacity: 1 !important;
+            color: var(--ceeac-blue) !important;
+        }
     </style>
     @endpush
 

@@ -15,6 +15,7 @@ class GeoServerService
     private string $password;
     private string $workspace;
     private string $datastore;
+    private string $lastError = '';
 
     public function __construct()
     {
@@ -251,13 +252,100 @@ class GeoServerService
         try {
             $response = $this->http()
                 ->post($this->restUrl("workspaces/{$ws}/datastores/{$ds}/featuretypes"), $payload);
-            return $response->status() === 201;
+
+            if ($response->status() === 201) {
+                return true;
+            }
+
+            // Capture the actual GeoServer error for reporting
+            $body = trim($response->body());
+            $this->lastError = $body ?: "HTTP {$response->status()}";
+            Log::error('GeoServer createFeatureType failed', [
+                'layer'  => $layerName,
+                'status' => $response->status(),
+                'body'   => $body,
+            ]);
+            return false;
         } catch (\Throwable $e) {
+            $this->lastError = $e->getMessage();
             Log::error('GeoServer createFeatureType failed', [
                 'layer' => $layerName,
                 'error' => $e->getMessage(),
             ]);
             return false;
+        }
+    }
+
+    // ── PostGIS table helpers ────────────────────────────────────────────────
+
+    /**
+     * Validates that a string is a safe PostgreSQL identifier (alphanumeric + underscore).
+     */
+    private function isSafeIdentifier(string $name): bool
+    {
+        return (bool) preg_match('/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/', $name);
+    }
+
+    /**
+     * Crée une table PostGIS vide si elle n'existe pas encore.
+     * GeoServer requiert que la table soit présente dans le datastore avant la publication.
+     */
+    public function ensurePostGISTable(SigLayer $layer): array
+    {
+        $tableName = $layer->geoserver_layer ?? $layer->code;
+
+        if (! $tableName) {
+            return ['success' => false, 'created' => false, 'message' => 'Nom de couche non défini.'];
+        }
+
+        // Safety: only allow valid SQL identifiers to prevent injection
+        if (! $this->isSafeIdentifier($tableName)) {
+            return ['success' => false, 'created' => false, 'message' => "Nom de table invalide : « {$tableName} »."];
+        }
+
+        $geomType = match (strtoupper((string) ($layer->geometry_type ?? ''))) {
+            'POINT'                        => 'POINT',
+            'MULTIPOINT'                   => 'MULTIPOINT',
+            'LINESTRING', 'LINE'           => 'LINESTRING',
+            'MULTILINESTRING'              => 'MULTILINESTRING',
+            'POLYGON'                      => 'POLYGON',
+            'MULTIPOLYGON'                 => 'MULTIPOLYGON',
+            'GEOMETRYCOLLECTION'           => 'GEOMETRYCOLLECTION',
+            default                        => 'GEOMETRY',
+        };
+
+        $srid = (int) ($layer->srid ?? 4326);
+
+        // Check if table already exists (parameterised query — safe)
+        $rows = DB::select(
+            "SELECT EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_schema = 'public' AND table_name = ?
+            ) AS \"exists\"",
+            [$tableName]
+        );
+
+        if ($rows[0]->exists ?? false) {
+            return ['success' => true, 'created' => false, 'message' => "Table « {$tableName} » déjà présente dans PostGIS."];
+        }
+
+        // Create minimal geometry table — identifier already validated above
+        try {
+            DB::statement(
+                "CREATE TABLE public.{$tableName} (
+                    gid  SERIAL PRIMARY KEY,
+                    name VARCHAR(255),
+                    geom geometry({$geomType}, {$srid})
+                )"
+            );
+            DB::statement("CREATE INDEX ON public.{$tableName} USING GIST (geom)");
+
+            Log::info("PostGIS: table {$tableName} créée automatiquement.", ['layer_id' => $layer->id]);
+
+            return ['success' => true, 'created' => true, 'message' => "Table PostGIS « {$tableName} » créée ({$geomType}, EPSG:{$srid})."];
+        } catch (\Throwable $e) {
+            Log::error('ensurePostGISTable failed', ['table' => $tableName, 'error' => $e->getMessage()]);
+            return ['success' => false, 'created' => false, 'message' => "Erreur création table PostGIS : " . $e->getMessage()];
         }
     }
 
@@ -432,7 +520,15 @@ class GeoServerService
             return ['success' => false, 'message' => 'Impossible de créer le workspace/datastore GeoServer.'];
         }
 
-        // 2. Publier ou mettre à jour le featuretype
+        // 2. S'assurer que la table PostGIS existe (la crée vide si nécessaire)
+        $tableResult = $this->ensurePostGISTable($layer);
+        if (! $tableResult['success']) {
+            return ['success' => false, 'message' => $tableResult['message']];
+        }
+        $tableNote = $tableResult['created'] ? ' (table PostGIS créée automatiquement)' : '';
+
+        // 3. Publier ou mettre à jour le featuretype
+        $this->lastError = '';
         if ($this->featureTypeExists($layerName, $ws)) {
             $ok = $this->updateFeatureType($layer, $ws);
             $verb = 'mis à jour';
@@ -442,15 +538,16 @@ class GeoServerService
         }
 
         if (! $ok) {
-            return ['success' => false, 'message' => "Échec de la publication du featuretype « {$layerName} »."];
+            $detail = $this->lastError ? " — {$this->lastError}" : '';
+            return ['success' => false, 'message' => "Échec de la publication du featuretype « {$layerName} »{$detail}."];
         }
 
-        // 3. Appliquer le style par défaut si configuré
+        // 4. Appliquer le style par défaut si configuré
         if ($layer->default_style) {
             $this->setLayerDefaultStyle($layerName, $layer->default_style, $ws);
         }
 
-        // 4. Enregistrer / mettre à jour les OgcServices en DB (atomique)
+        // 5. Enregistrer / mettre à jour les OgcServices en DB (atomique)
         DB::transaction(function () use ($layer, $ws, $layerName): void {
             OgcService::updateOrCreate(
                 ['sig_layer_id' => $layer->id, 'service_type' => 'WMS'],
@@ -474,11 +571,17 @@ class GeoServerService
                     'last_sync_at' => now(),
                 ]
             );
+
+            $layer->forceFill([
+                'on_geoserver' => true,
+                'geoserver_workspace' => $layer->geoserver_workspace ?: $ws,
+                'geoserver_store' => $layer->geoserver_store ?: $this->datastore,
+            ])->save();
         });
 
         Log::info("GeoServer: couche {$layerName} {$verb}.", ['layer_id' => $layer->id]);
 
-        return ['success' => true, 'message' => "Couche « {$layer->name} » {$verb} sur GeoServer."];
+        return ['success' => true, 'message' => "Couche « {$layer->name} » {$verb} sur GeoServer{$tableNote}."];
     }
 
     /**
@@ -502,6 +605,8 @@ class GeoServerService
         if ($ok) {
             OgcService::where('sig_layer_id', $layer->id)
                 ->update(['is_active' => false, 'last_sync_at' => now()]);
+
+            $layer->forceFill(['on_geoserver' => false])->save();
 
             Log::info("GeoServer: couche {$layerName} supprimée.", ['layer_id' => $layer->id]);
             return ['success' => true, 'message' => "Couche « {$layer->name} » retirée de GeoServer."];
@@ -527,6 +632,8 @@ class GeoServerService
         if ($ok) {
             OgcService::where('sig_layer_id', $layer->id)
                 ->update(['last_sync_at' => now()]);
+
+            $layer->forceFill(['on_geoserver' => true])->save();
         }
 
         return $ok
